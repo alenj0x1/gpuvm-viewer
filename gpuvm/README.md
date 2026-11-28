@@ -37,7 +37,8 @@ powershell .\setup-deps.ps1
 gpuvm\build.cmd Release
 ```
 
-The result is `build\deploy-x64-release`; GpuVM ships it as `viewer\GpuVMViewer.exe`.
+The result is `build\deploy-x64-release`; GpuVM ships it as `viewer\GpuVMViewer.exe`. `gpuvm\publish.ps1` copies it into
+GpuVM's repo (`..\gpu-vm\viewer`, with a `VERSION` file: upstream tag and this fork's commit).
 
 ## Following upstream
 
