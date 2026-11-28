@@ -2,6 +2,7 @@
 
 #include "backend/computermanager.h"
 #include "backend/computerseeker.h"
+#include "gpuvm/bridge.h"
 #include <QCoreApplication>
 #include <QTimer>
 
@@ -75,7 +76,11 @@ public:
         // Occurs when searched computer is found
         case Event::ComputerFound:
             if (m_State == StateSeekComputer) {
-                if (event.computer->pairState == NvComputer::PS_PAIRED) {
+                if (event.computer->pairState == NvComputer::PS_PAIRED && !GpuVM::Bridge::instance().hostId().isEmpty()) {
+                    m_State = StateComplete;
+                    emit q->success();
+                }
+                else if (event.computer->pairState == NvComputer::PS_PAIRED) {
                     m_State = StateFailure;
                     QString msg = QObject::tr("%1 is already paired").arg(event.computer->name);
                     emit q->failed(msg);

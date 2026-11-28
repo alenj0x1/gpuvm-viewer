@@ -1,5 +1,6 @@
 #include "computerseeker.h"
 #include "computermanager.h"
+#include "gpuvm/bridge.h"
 #include <QTimer>
 
 ComputerSeeker::ComputerSeeker(ComputerManager *manager, QString computerName, QObject *parent)
@@ -28,7 +29,8 @@ void ComputerSeeker::start(int timeout)
     //
     // NB: We don't do this unconditionally because it will wipe out the user's
     // manual address if they pass another reachable hostname/address.
-    if (!findMatchingComputer()) {
+    // GpuVM: machines reuse addresses, so the host behind this address is asked for its id every time.
+    if (!GpuVM::Bridge::instance().hostId().isEmpty() || !findMatchingComputer()) {
         m_ComputerManager->addNewHostManually(m_ComputerName);
     }
 
@@ -49,6 +51,11 @@ void ComputerSeeker::onComputerUpdated(NvComputer *computer)
 
 bool ComputerSeeker::matchComputer(NvComputer *computer) const
 {
+    const QString hostId = GpuVM::Bridge::instance().hostId();
+    if (!hostId.isEmpty()) {
+        return computer->uuid.compare(hostId, Qt::CaseInsensitive) == 0;
+    }
+
     QString value = m_ComputerName.toLower();
 
     if (computer->name.toLower() == value || computer->uuid.toLower() == value) {

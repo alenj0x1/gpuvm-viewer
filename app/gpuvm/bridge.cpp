@@ -14,6 +14,7 @@
 #include <QMetaObject>
 #include <QDir>
 #include <QStandardPaths>
+#include <QRegularExpression>
 
 #include <SDL.h>
 
@@ -223,6 +224,15 @@ bool Bridge::parseArguments(int& argc, char* argv[])
         }
         if (arg == "--gpuvm-quiet") {
             m_Quiet = true;
+            continue;
+        }
+        if (arg == "--gpuvm-host-id" && i + 1 < argc) {
+            QString id = QString::fromLocal8Bit(argv[++i]);
+            static const QRegularExpression shape("^[0-9A-Fa-f-]{1,64}$");
+            if (!shape.match(id).hasMatch()) {
+                return false;
+            }
+            m_HostId = id;
             continue;
         }
         if (arg == "--gpuvm-display" && i + 1 < argc) {

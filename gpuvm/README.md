@@ -19,6 +19,7 @@ GpuVM's own code lives in `app/gpuvm/`; upstream files only call it, a few lines
 | `app/streaming/session.*` | Bridge hooks, commands from the app, window title. |
 | `app/streaming/input/*` | Ctrl+Alt+Shift+G opens the panel; mouse and touch follow the picture's area. |
 | `app/streaming/video/*` | First picture presented and stats; the picture's area in every Windows renderer, redrawn while it moves; graphite around the picture. |
+| `app/backend/computerseeker.cpp`, `app/cli/pair.cpp` | With `--gpuvm-host-id`, `pair` and `stream` take the host that answers at the address with that Sunshine id (asked every time), never another saved host that once had the address; `pair` of a host already paired succeeds. |
 | `app/gui/main.qml`, `app/gui/StreamSegue.qml` | Hidden window and no dialogs when GpuVM drives the viewer; no Moonlight update check. |
 
 When GpuVM runs it, the viewer's exit code is 0 after a normal end (or a quit the app asked for) and 1 after an

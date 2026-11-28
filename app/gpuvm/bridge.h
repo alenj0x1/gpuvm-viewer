@@ -45,6 +45,10 @@ public:
     // GpuVM pairs the viewer with --gpuvm-quiet: no window, the result is the exit code.
     bool quiet() const { return m_Quiet || enabled(); }
 
+    // The machine's Sunshine host id (--gpuvm-host-id): the host to pair with or stream from is the one that answers
+    // with this id at the given address, never another saved host that once had that address.
+    QString hostId() const { return m_HostId; }
+
     // True when the viewer was started by GpuVM.
     bool enabled() const { return !m_PipeName.isEmpty(); }
 
@@ -99,6 +103,7 @@ private:
     QString m_PipeName;
     bool m_HasDisplay = false;
     bool m_Quiet = false;
+    QString m_HostId;
     quintptr m_EmbedApp = 0;
     SDL_Rect m_EmbedRect = {};
     int m_DisplayX = 0;
