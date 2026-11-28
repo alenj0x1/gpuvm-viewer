@@ -170,6 +170,7 @@ SOURCES += \
     gpuvm/audiotrack.cpp \
     gpuvm/bridge.cpp \
     gpuvm/capture.cpp \
+    gpuvm/hoststore.cpp \
     gpuvm/mp4writer.cpp \
     gpuvm/recordfile.cpp \
     gpuvm/sessionhooks.cpp \
@@ -220,6 +221,7 @@ HEADERS += \
     gpuvm/audiotrack.h \
     gpuvm/bridge.h \
     gpuvm/capture.h \
+    gpuvm/hoststore.h \
     gpuvm/mp4writer.h \
     gpuvm/recordfile.h \
     gpuvm/sessionhooks.h \

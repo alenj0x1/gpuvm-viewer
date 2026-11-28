@@ -2,6 +2,7 @@
 #include "boxartmanager.h"
 #include "nvhttp.h"
 #include "nvpairingmanager.h"
+#include "gpuvm/hoststore.h"
 
 #include <Limelight.h>
 #include <QtEndian>
@@ -248,6 +249,9 @@ ComputerManager::~ComputerManager()
 
 void DelayedFlushThread::run() {
     for (;;) {
+        QHash<QString, NvComputer> baseline;
+        QSet<QString> deleted;
+
         // Wait for a delayed flush request or an interruption
         {
             QMutexLocker locker(&m_ComputerManager->m_DelayedFlushMutex);
@@ -266,6 +270,11 @@ void DelayedFlushThread::run() {
             // Reset the delayed flush flag to ensure any racing saveHosts() call will set it again
             m_ComputerManager->m_NeedsDelayedFlush = false;
 
+            // GpuVM: what this process saved last time and what it deleted since, to merge with the other viewers.
+            baseline = m_ComputerManager->m_LastSerializedHosts;
+            deleted = m_ComputerManager->m_DeletedHosts;
+            m_ComputerManager->m_DeletedHosts.clear();
+
             // Update the last serialized hosts map under the delayed flush mutex
             m_ComputerManager->m_LastSerializedHosts.clear();
             for (const NvComputer* computer : std::as_const(m_ComputerManager->m_KnownHosts)) {
@@ -280,33 +289,47 @@ void DelayedFlushThread::run() {
         {
             QSettings settings;
 
-            // First, write to the backup location
-            settings.beginWriteArray(SER_HOSTS_BACKUP);
+            // GpuVM: other viewers write the same hosts. Under their shared lock, what is on disk now is merged
+            // with this process's changes: hosts they added stay, hosts they forgot stay forgotten (unless this
+            // process changed them since), and only the fields this process changed are its own.
+            GpuVM::HostStore::Lock fileLock(settings);
+            settings.sync();
+            QHash<QString, NvComputer> disk = GpuVM::HostStore::read(settings, SER_HOSTS);
+            QVector<NvComputer> hosts;
             {
                 QReadLocker lock(&m_ComputerManager->m_Lock);
-                int i = 0;
                 for (const NvComputer* computer : std::as_const(m_ComputerManager->m_KnownHosts)) {
-                    settings.setArrayIndex(i++);
-                    computer->serialize(settings, false);
+                    QReadLocker computerLock(&computer->lock);
+                    auto base = baseline.constFind(computer->uuid);
+                    auto onDisk = disk.constFind(computer->uuid);
+                    if (base == baseline.constEnd()) {
+                        hosts.append(*computer);
+                    }
+                    else if (onDisk == disk.constEnd()) {
+                        if (!computer->isEqualSerialized(*base)) {
+                            hosts.append(*computer);
+                        }
+                    }
+                    else {
+                        hosts.append(GpuVM::HostStore::merge(*base, *computer, *onDisk));
+                    }
+                }
+                for (const NvComputer& computer : std::as_const(disk)) {
+                    if (!m_ComputerManager->m_KnownHosts.contains(computer.uuid) && !deleted.contains(computer.uuid)) {
+                        hosts.append(computer);
+                    }
                 }
             }
-            settings.endArray();
+
+            // First, write to the backup location
+            GpuVM::HostStore::write(settings, SER_HOSTS_BACKUP, hosts);
 
             // Next, write to the primary location
-            settings.remove(SER_HOSTS);
-            settings.beginWriteArray(SER_HOSTS);
-            {
-                QReadLocker lock(&m_ComputerManager->m_Lock);
-                int i = 0;
-                for (const NvComputer* computer : std::as_const(m_ComputerManager->m_KnownHosts)) {
-                    settings.setArrayIndex(i++);
-                    computer->serialize(settings, true);
-                }
-            }
-            settings.endArray();
+            GpuVM::HostStore::write(settings, SER_HOSTS, hosts);
 
             // Finally, delete the backup copy
             settings.remove(SER_HOSTS_BACKUP);
+            settings.sync();
         }
     }
 }
@@ -516,6 +539,10 @@ public:
             pollingEntry = m_ComputerManager->m_PollEntries.take(m_Computer->uuid);
 
             m_ComputerManager->m_KnownHosts.remove(m_Computer->uuid);
+        }
+        {
+            QMutexLocker locker(&m_ComputerManager->m_DelayedFlushMutex);
+            m_ComputerManager->m_DeletedHosts.insert(m_Computer->uuid);
         }
 
         // Persist the new host list with this computer deleted

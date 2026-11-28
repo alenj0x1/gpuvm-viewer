@@ -12,6 +12,7 @@
 
 #include <QThread>
 #include <QReadWriteLock>
+#include <QSet>
 #include <QSettings>
 #include <QRunnable>
 #include <QTimer>
@@ -275,6 +276,7 @@ private:
     QMap<QString, NvComputer*> m_KnownHosts;
     QMap<QString, ComputerPollingEntry*> m_PollEntries;
     QHash<QString, NvComputer> m_LastSerializedHosts; // Protected by m_DelayedFlushMutex
+    QSet<QString> m_DeletedHosts; // Protected by m_DelayedFlushMutex
     QSharedPointer<QMdnsEngine::Server> m_MdnsServer;
     QMdnsEngine::Browser* m_MdnsBrowser;
     QVector<MdnsPendingComputer*> m_PendingResolution;

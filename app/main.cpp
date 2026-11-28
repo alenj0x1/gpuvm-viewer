@@ -55,6 +55,7 @@
 #include "settings/streamingpreferences.h"
 #include "gui/sdlgamepadkeynavigation.h"
 #include "gpuvm/bridge.h"
+#include "gpuvm/hoststore.h"
 #include "gpuvm/sessionhooks.h"
 #include <QJsonObject>
 #include <QSslSocket>
@@ -452,6 +453,11 @@ int main(int argc, char *argv[])
             return 3;
         }
         GpuVM::Bridge::prepareStorage();
+
+        // GpuVM deleted a machine: its host and pinned certificate go too (`forget --gpuvm-host-id <uuid>`).
+        if (argc == 2 && QString::fromLocal8Bit(argv[1]) == "forget") {
+            return GpuVM::HostStore::forget(GpuVM::Bridge::instance().hostId());
+        }
     }
     else if (QFile(QDir::currentPath() + "/portable.dat").exists()) {
         QSettings::setDefaultFormat(QSettings::IniFormat);
