@@ -43,6 +43,14 @@ void ComputerSeeker::onComputerUpdated(NvComputer *computer)
         return;
     }
     if (matchComputer(computer) && isOnline(computer)) {
+        // GpuVM: the host just asked for its id can be online before its polling fetched the apps, and polling
+        // stops here; a paired host is taken once it has them.
+        if (!GpuVM::Bridge::instance().hostId().isEmpty() && computer->pairState == NvComputer::PS_PAIRED) {
+            QReadLocker lock(&computer->lock);
+            if (computer->appList.isEmpty()) {
+                return;
+            }
+        }
         m_ComputerManager->stopPollingAsync();
         m_TimeoutTimer->stop();
         emit computerFound(computer);
