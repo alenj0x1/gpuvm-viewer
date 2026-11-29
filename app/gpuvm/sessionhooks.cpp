@@ -307,6 +307,33 @@ void reportInput()
     Bridge::instance().send("input");
 }
 
+bool syncShortcutModifiers(SDL_KeyboardEvent* key)
+{
+    const Uint16 mod = key->keysym.mod;
+    if ((mod & KMOD_CTRL) && (mod & KMOD_ALT) && (mod & KMOD_SHIFT)) {
+        return true;
+    }
+#ifdef Q_OS_WIN32
+    switch (key->keysym.sym) {
+    case SDLK_LCTRL: case SDLK_RCTRL: case SDLK_LSHIFT: case SDLK_RSHIFT:
+    case SDLK_LALT: case SDLK_RALT: case SDLK_LGUI: case SDLK_RGUI:
+        return false;
+    default:
+        break;
+    }
+    auto down = [](int vk) { return ((GetAsyncKeyState(vk) | GetKeyState(vk)) & 0x8000) != 0; };
+    if (!down(VK_CONTROL) || !down(VK_MENU) || !down(VK_SHIFT)) {
+        return false;
+    }
+    SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "GpuVM: shortcut modifiers read from the keyboard (SDL had 0x%x)", mod);
+    key->keysym.mod = (Uint16)(mod | (mod & KMOD_CTRL ? 0 : KMOD_LCTRL) | (mod & KMOD_ALT ? 0 : KMOD_LALT) |
+                               (mod & KMOD_SHIFT ? 0 : KMOD_LSHIFT));
+    return true;
+#else
+    return false;
+#endif
+}
+
 void reportEnded(const char* reason)
 {
     if (!Bridge::instance().enabled() || s_EndedSent.exchange(true)) {

@@ -2330,6 +2330,9 @@ void Session::exec()
         case SDL_KEYUP:
         case SDL_KEYDOWN:
             presence.runCallbacks();
+            if (event.type == SDL_KEYDOWN && !event.key.repeat) {
+                GpuVM::syncShortcutModifiers(&event.key);
+            }
             // Releases always go through: a key held when watching started must not stay down in the machine.
             // The viewer's own shortcuts (Ctrl+Alt+Shift+...) work while watching and never take control, and neither does
             // a modifier pressed on its own (the first key of a shortcut): 2026-11-21, Ctrl+Alt+Shift+Z took control.

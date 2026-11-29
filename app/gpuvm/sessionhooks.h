@@ -48,4 +48,9 @@ void setHostCursor(bool visible);
 bool watchingInput();
 void reportInput();
 
+// A key pressed (not a modifier) while the keyboard really holds Ctrl, Alt and Shift: true, and those bits are set in
+// the event if SDL's own state had lost them. SDL forgets held keys when its window loses the foreground (another
+// window activated as the picture appeared), so the modifiers of a shortcut pressed then never reached its state.
+bool syncShortcutModifiers(SDL_KeyboardEvent* key);
+
 }
