@@ -10,7 +10,7 @@ GpuVM's own code lives in `app/gpuvm/`; upstream files only call it, a few lines
 
 | File | Change |
 |---|---|
-| `app/gpuvm/bridge.*` | The private pipe to the GpuVM app (client side, token from the environment, fixed message list). |
+| `app/gpuvm/bridge.*` | The private pipe to the GpuVM app (client side, token from the environment, fixed message list). In an AppContainer, gamepads through SDL's Windows.Gaming.Input driver, not XInput: there XInput hands the work to XInputUap, which stays loaded to the end and lets go of its gamepads after Windows.Gaming.Input has shut down, a crash on exit. |
 | `app/gpuvm/viewport.*` | The picture's area: the side panel takes the right part of the window and the picture slides aside. |
 | `app/gpuvm/sessionhooks.*` | Stages, errors, window, first picture and stats sent to the app. |
 | `app/gpuvm/capture.*`, `mp4writer.*`, `recordfile.*`, `aacencoder.*`, `audiotrack.*` | Screenshots, recordings and the last seconds, written as MP4 by our own writer (the stream as it comes, sound as AAC). |

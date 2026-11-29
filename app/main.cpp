@@ -452,6 +452,7 @@ int main(int argc, char *argv[])
             return 3;
         }
         GpuVM::Bridge::prepareStorage();
+        GpuVM::Bridge::chooseGamepadDriver();
 
         // GpuVM deleted a machine: its host and pinned certificate go too (`forget --gpuvm-host-id <uuid>`).
         if (argc == 2 && QString::fromLocal8Bit(argv[1]) == "forget") {

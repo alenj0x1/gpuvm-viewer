@@ -195,6 +195,24 @@ bool Bridge::lowerIntegrity()
 #endif
 }
 
+void Bridge::chooseGamepadDriver()
+{
+#ifdef Q_OS_WIN32
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        return;
+    }
+    DWORD inContainer = 0;
+    DWORD size = 0;
+    BOOL read = GetTokenInformation(token, TokenIsAppContainer, &inContainer, sizeof(inContainer), &size);
+    CloseHandle(token);
+    if (read && inContainer) {
+        SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
+        SDL_SetHint(SDL_HINT_JOYSTICK_WGI, "1");
+    }
+#endif
+}
+
 void Bridge::prepareStorage()
 {
     QString dir = dataDirectory();

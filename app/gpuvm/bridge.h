@@ -65,6 +65,12 @@ public:
     // False if it could not.
     static bool lowerIntegrity();
 
+    // In an AppContainer, gamepads come through SDL's own Windows.Gaming.Input driver instead of XInput. There XInput
+    // is a stand-in over Windows.Gaming.Input (XInputUap) that stays loaded until the process ends and lets go of its
+    // gamepads only in the loader's teardown, after Windows.Gaming.Input has shut down: a crash on exit once a gamepad
+    // was seen. SDL lets go of its own in SDL_Quit, before that. Call before SDL is initialized.
+    static void chooseGamepadDriver();
+
     // The machine's pairing identity GpuVM handed over (--gpuvm-identity-in <inherited pipe handle>), read once at
     // start; it lives in memory only. False when none was given.
     bool identity(QByteArray& cert, QByteArray& key) const { cert = m_IdentityCert; key = m_IdentityKey; return !m_IdentityCert.isEmpty(); }
