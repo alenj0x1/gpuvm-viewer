@@ -52,7 +52,7 @@ public:
     // True when the viewer was started by GpuVM.
     bool enabled() const { return !m_PipeName.isEmpty(); }
 
-    // Where the viewer keeps its settings, saved hosts, caches and logs when GpuVM runs it (stream, pair, forget):
+    // Where the viewer keeps its settings, saved hosts, caches and logs when GpuVM runs it (stream, pair):
     // the folder GpuVM names in GPUVM_VIEWER_DATA, inside the viewer's AppContainer folder. Never its pairing
     // identity, which GpuVM hands it at start.
     static QString dataDirectory();

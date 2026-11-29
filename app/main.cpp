@@ -55,7 +55,6 @@
 #include "settings/streamingpreferences.h"
 #include "gui/sdlgamepadkeynavigation.h"
 #include "gpuvm/bridge.h"
-#include "gpuvm/hoststore.h"
 #include "gpuvm/sessionhooks.h"
 #include <QJsonObject>
 #include <QSslSocket>
@@ -445,7 +444,7 @@ int main(int argc, char *argv[])
     }
 
     if (GpuVM::Bridge::instance().quiet()) {
-        // GpuVM (stream, pair, forget): settings, saved hosts, caches and logs in the folder GpuVM gives it in its
+        // GpuVM (stream, pair): settings, saved hosts, caches and logs in the folder GpuVM gives it in its
         // AppContainer (never the pairing identity, handed over at start). Before any QSettings exists. A run
         // started above Low drops to Low first; it never goes on at a higher level.
         if (!GpuVM::Bridge::lowerIntegrity()) {
@@ -453,11 +452,6 @@ int main(int argc, char *argv[])
         }
         GpuVM::Bridge::prepareStorage();
         GpuVM::Bridge::chooseGamepadDriver();
-
-        // GpuVM deleted a machine: its host and pinned certificate go too (`forget --gpuvm-host-id <uuid>`).
-        if (argc == 2 && QString::fromLocal8Bit(argv[1]) == "forget") {
-            return GpuVM::HostStore::forget(GpuVM::Bridge::instance().hostId());
-        }
     }
     else if (QFile(QDir::currentPath() + "/portable.dat").exists()) {
         QSettings::setDefaultFormat(QSettings::IniFormat);

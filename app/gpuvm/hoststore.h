@@ -35,9 +35,6 @@ public:
 
     // Replaces the array with these hosts.
     static void write(QSettings& settings, const char* array, const QVector<NvComputer>& hosts);
-
-    // `forget --gpuvm-host-id <uuid>`: removes that host, its pinned certificate with it. 0 when it is gone.
-    static int forget(const QString& uuid);
 };
 
 }

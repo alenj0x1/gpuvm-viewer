@@ -21,7 +21,7 @@ GpuVM's own code lives in `app/gpuvm/`; upstream files only call it, a few lines
 | `app/streaming/session.*` | Bridge hooks, commands from the app, window title. |
 | `app/streaming/input/*` | Ctrl+Alt+Shift+G opens the panel; mouse and touch follow the picture's area. |
 | `app/streaming/video/*` | First picture presented and stats; the picture's area in every Windows renderer, redrawn while it moves; graphite around the picture. |
-| `app/gpuvm/hoststore.*`, `app/backend/computermanager.*` | The saved hosts are shared by every viewer GpuVM starts: each save happens under a lock file, merged with what is on disk (hosts other viewers added stay, hosts they removed stay removed, only the fields this viewer changed are its own). `forget --gpuvm-host-id <uuid> --gpuvm-quiet` removes a deleted machine's host and pinned certificate. |
+| `app/gpuvm/hoststore.*`, `app/backend/computermanager.*` | The saved hosts are shared by every viewer running in the same folder (GpuVM gives each machine its own): each save happens under a lock file, merged with what is on disk (hosts other viewers added stay, hosts they removed stay removed, only the fields this viewer changed are its own). A deleted machine's saved host goes with its folder, which GpuVM removes. |
 | `app/backend/computerseeker.cpp`, `app/cli/pair.cpp` | With `--gpuvm-host-id`, `pair` and `stream` take the host that answers at the address with that Sunshine id (asked every time), never another saved host that once had the address; `pair` of a host already paired succeeds. |
 | `app/gui/main.qml`, `app/gui/StreamSegue.qml` | Hidden window and no dialogs when GpuVM drives the viewer; no Moonlight update check. |
 

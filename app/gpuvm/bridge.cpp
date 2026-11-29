@@ -227,7 +227,7 @@ void Bridge::prepareStorage()
     _wputenv_s(L"QML_DISABLE_DISK_CACHE", L"1");
 #endif
 
-    // <dir>\GpuVM\Viewer.ini (organization\application), for streams, pairing and forgetting alike.
+    // <dir>\GpuVM\Viewer.ini (organization\application), for streams and pairing alike.
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir);
     QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, dir);

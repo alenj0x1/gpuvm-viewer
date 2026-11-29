@@ -6,8 +6,6 @@
 
 namespace GpuVM {
 
-#define HOSTS_ARRAY "hosts"
-
 HostStore::Lock::Lock(const QSettings& settings)
 {
     if (settings.format() == QSettings::NativeFormat) {
@@ -64,32 +62,6 @@ void HostStore::write(QSettings& settings, const char* array, const QVector<NvCo
         hosts[i].serialize(settings, true);
     }
     settings.endArray();
-}
-
-int HostStore::forget(const QString& uuid)
-{
-    if (uuid.isEmpty()) {
-        return 2;
-    }
-    QSettings settings;
-    Lock lock(settings);
-    settings.sync();
-    QHash<QString, NvComputer> hosts = read(settings, HOSTS_ARRAY);
-    QVector<NvComputer> kept;
-    bool found = false;
-    for (const NvComputer& computer : std::as_const(hosts)) {
-        if (computer.uuid.compare(uuid, Qt::CaseInsensitive) == 0) {
-            found = true;
-        }
-        else {
-            kept.append(computer);
-        }
-    }
-    if (found) {
-        write(settings, HOSTS_ARRAY, kept);
-        settings.sync();
-    }
-    return settings.status() == QSettings::NoError ? 0 : 1;
 }
 
 }
