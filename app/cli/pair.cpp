@@ -2,6 +2,7 @@
 
 #include "backend/computermanager.h"
 #include "backend/computerseeker.h"
+#include "backend/identitymanager.h"
 #include "gpuvm/bridge.h"
 #include <QCoreApplication>
 #include <QTimer>
@@ -76,11 +77,13 @@ public:
         // Occurs when searched computer is found
         case Event::ComputerFound:
             if (m_State == StateSeekComputer) {
-                if (event.computer->pairState == NvComputer::PS_PAIRED && !GpuVM::Bridge::instance().hostId().isEmpty()) {
+                // GpuVM: a run that hands its identity back always pairs that new identity.
+                if (event.computer->pairState == NvComputer::PS_PAIRED && !GpuVM::Bridge::instance().hostId().isEmpty() &&
+                        !GpuVM::Bridge::instance().handsBackIdentity()) {
                     m_State = StateComplete;
                     emit q->success();
                 }
-                else if (event.computer->pairState == NvComputer::PS_PAIRED) {
+                else if (event.computer->pairState == NvComputer::PS_PAIRED && !GpuVM::Bridge::instance().handsBackIdentity()) {
                     m_State = StateFailure;
                     QString msg = QObject::tr("%1 is already paired").arg(event.computer->name);
                     emit q->failed(msg);
@@ -97,7 +100,12 @@ public:
         // Occurs when pairing operation completes
         case Event::PairingCompleted:
             if (m_State == StatePairing) {
-                if (event.errorMessage.isEmpty()) {
+                if (event.errorMessage.isEmpty() && GpuVM::Bridge::instance().handsBackIdentity() &&
+                        !GpuVM::Bridge::instance().handBackIdentity(IdentityManager::get()->getCertificate(), IdentityManager::get()->getPrivateKey())) {
+                    m_State = StateFailure;
+                    emit q->failed(QObject::tr("The pairing identity couldn't be handed back to GpuVM"));
+                }
+                else if (event.errorMessage.isEmpty()) {
                     m_State = StateComplete;
                     emit q->success();
                 }

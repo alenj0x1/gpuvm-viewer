@@ -52,17 +52,26 @@ public:
     // True when the viewer was started by GpuVM.
     bool enabled() const { return !m_PipeName.isEmpty(); }
 
-    // Where the viewer keeps its settings, pairing identity, caches and logs when GpuVM runs it (stream and
-    // pair): %USERPROFILE%\AppData\LocalLow\GpuVM\Viewer, the one place a Low integrity process may write.
+    // Where the viewer keeps its settings, saved hosts, caches and logs when GpuVM runs it (stream, pair, forget):
+    // the folder GpuVM names in GPUVM_VIEWER_DATA, inside the viewer's AppContainer folder. Never its pairing
+    // identity, which GpuVM hands it at start.
     static QString dataDirectory();
 
     // Points QSettings (an INI file there), Path's logs and caches and TEMP at dataDirectory(). Call before any
-    // QSettings is created. Moves what earlier viewers kept in HKCU\Software\GpuVM\Viewer once.
+    // QSettings is created.
     static void prepareStorage();
 
-    // Drops this process to Low integrity if it runs higher (the pairing run starts at Medium): everything that
-    // reads the LocalLow folder, which a Low viewer can write, is then Low too. False if it could not.
+    // Drops this process to Low integrity if it runs higher. GpuVM starts it in an AppContainer, already Low.
+    // False if it could not.
     static bool lowerIntegrity();
+
+    // The machine's pairing identity GpuVM handed over (--gpuvm-identity-in <inherited pipe handle>), read once at
+    // start; it lives in memory only. False when none was given.
+    bool identity(QByteArray& cert, QByteArray& key) const { cert = m_IdentityCert; key = m_IdentityKey; return !m_IdentityCert.isEmpty(); }
+
+    // A pairing run hands the identity it made back to GpuVM (--gpuvm-identity-out <inherited pipe handle>).
+    bool handsBackIdentity() const { return m_IdentityOut != nullptr; }
+    bool handBackIdentity(const QByteArray& cert, const QByteArray& key);
 
     // Connects and starts the reader and writer threads.
     bool start();
@@ -109,6 +118,9 @@ private:
     int m_DisplayX = 0;
     int m_DisplayY = 0;
     QString m_Token;
+    QByteArray m_IdentityCert;
+    QByteArray m_IdentityKey;
+    void* m_IdentityOut = nullptr;  // HANDLE
     void* m_Pipe = nullptr;  // HANDLE
     QThread* m_Reader = nullptr;
     QThread* m_Writer = nullptr;

@@ -1,5 +1,6 @@
 #include "identitymanager.h"
 #include "utils.h"
+#include "gpuvm/bridge.h"
 
 #include <QDebug>
 
@@ -26,7 +27,7 @@ IdentityManager::get()
     return s_Im;
 }
 
-void IdentityManager::createCredentials(QSettings& settings)
+void IdentityManager::createCredentials(QSettings& settings, bool persist)
 {
     X509* cert = X509_new();
     THROW_BAD_ALLOC_IF_NULL(cert);
@@ -100,6 +101,11 @@ void IdentityManager::createCredentials(QSettings& settings)
         qFatal("Newly generated private key is unreadable");
     }
 
+    if (!persist) {
+        qInfo() << "Made a new identity for this pairing";
+        return;
+    }
+
     settings.setValue(SER_CERT, m_CachedPemCert);
     settings.setValue(SER_KEY, m_CachedPrivateKey);
 
@@ -110,20 +116,30 @@ IdentityManager::IdentityManager()
 {
     QSettings settings;
 
-    m_CachedPemCert = settings.value(SER_CERT).toByteArray();
-    m_CachedPrivateKey = settings.value(SER_KEY).toByteArray();
+    // GpuVM: the identity is the machine's own, handed over by GpuVM at start (or made in memory by a pairing run,
+    // which hands it back); it is never read from or written to the settings, which other Low processes can read.
+    const bool gpuvm = GpuVM::Bridge::instance().quiet();
+    if (gpuvm) {
+        settings.remove(SER_CERT);
+        settings.remove(SER_KEY);
+        GpuVM::Bridge::instance().identity(m_CachedPemCert, m_CachedPrivateKey);
+    }
+    else {
+        m_CachedPemCert = settings.value(SER_CERT).toByteArray();
+        m_CachedPrivateKey = settings.value(SER_KEY).toByteArray();
+    }
 
     if (m_CachedPemCert.isEmpty() || m_CachedPrivateKey.isEmpty()) {
         qInfo() << "No existing credentials found";
-        createCredentials(settings);
+        createCredentials(settings, !gpuvm);
     }
     else if (getSslCertificate().isNull()) {
         qWarning() << "Certificate is unreadable";
-        createCredentials(settings);
+        createCredentials(settings, !gpuvm);
     }
     else if (getSslKey().isNull()) {
         qWarning() << "Private key is unreadable";
-        createCredentials(settings);
+        createCredentials(settings, !gpuvm);
     }
 
     // We should have valid credentials now. If not, we're screwed

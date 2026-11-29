@@ -33,8 +33,9 @@ private:
     QSslKey
     getSslKey();
 
+    // GpuVM: with persist false the new identity stays in memory (a pairing run hands it back to GpuVM).
     void
-    createCredentials(QSettings& settings);
+    createCredentials(QSettings& settings, bool persist = true);
 
     // Initialized in constructor
     QByteArray m_CachedPrivateKey;

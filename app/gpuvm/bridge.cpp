@@ -81,6 +81,39 @@ constexpr int kMaxQueued = 256;
 constexpr int kHardMaxQueued = 1024;
 constexpr unsigned long kDrainMs = 500;
 
+#ifdef Q_OS_WIN32
+// A handle GpuVM made inheritable for this process (its value on the command line): only a pipe is taken.
+HANDLE inheritedPipe(const QString& value)
+{
+    bool ok = false;
+    qulonglong raw = value.toULongLong(&ok);
+    if (!ok || raw == 0) {
+        return nullptr;
+    }
+    HANDLE h = (HANDLE)(quintptr)raw;
+    return GetFileType(h) == FILE_TYPE_PIPE ? h : nullptr;
+}
+
+// {"cert": PEM, "key": PEM}, read to the end of the pipe (GpuVM closes its end before starting the viewer).
+bool readIdentity(HANDLE pipe, QByteArray& cert, QByteArray& key)
+{
+    QByteArray data;
+    char buf[4096];
+    DWORD got = 0;
+    while (ReadFile(pipe, buf, sizeof(buf), &got, nullptr) && got > 0) {
+        data.append(buf, (int)got);
+        if (data.size() > 64 * 1024) {
+            return false;
+        }
+    }
+    QJsonObject o = QJsonDocument::fromJson(data).object();
+    cert = o.value("cert").toString().toLatin1();
+    key = o.value("key").toString().toLatin1();
+    data.fill('\0');
+    return cert.startsWith("-----BEGIN CERTIFICATE-----") && key.contains("PRIVATE KEY-----");
+}
+#endif
+
 int SDLCALL dropCommandEvent(void*, SDL_Event* event)
 {
     if (event->type == SDL_USEREVENT && event->user.code == SDL_CODE_GPUVM_COMMAND) {
@@ -101,7 +134,11 @@ Bridge& Bridge::instance()
 QString Bridge::dataDirectory()
 {
 #ifdef Q_OS_WIN32
-    // Same folder the GpuVM app prepares (and points TEMP at) for the viewer.
+    // The folder GpuVM prepares in the viewer's AppContainer folder (and points TEMP into).
+    QString given = qEnvironmentVariable("GPUVM_VIEWER_DATA");
+    if (!given.isEmpty() && QDir::isAbsolutePath(given)) {
+        return QDir::cleanPath(given);
+    }
     QString profile = qEnvironmentVariable("USERPROFILE");
     if (profile.isEmpty()) {
         profile = QDir::homePath();
@@ -117,8 +154,8 @@ bool Bridge::lowerIntegrity()
 #ifdef Q_OS_WIN32
     // Read the level first with TOKEN_QUERY only. A stream the app starts is already Low, and its token object was
     // made by the app at Medium: asking it for TOKEN_ADJUST_DEFAULT (a write) from Low is refused (no write up), so
-    // opening for both at once failed every stream at Low with exit code 3 (369ba86e). Only a run above Low (the
-    // pairing run, at Medium) reopens its token to lower it.
+    // opening for both at once failed every stream at Low with exit code 3 (369ba86e). Only a run above Low (one
+    // started outside GpuVM's sandbox) reopens its token to lower it.
     HANDLE token = nullptr;
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
         return false;
@@ -172,27 +209,11 @@ void Bridge::prepareStorage()
     _wputenv_s(L"QML_DISABLE_DISK_CACHE", L"1");
 #endif
 
-    // <dir>\GpuVM\Viewer.ini (organization\application), for the pairing run (Medium) and the streams (Low) alike.
+    // <dir>\GpuVM\Viewer.ini (organization\application), for streams, pairing and forgetting alike.
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir);
     QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, dir);
     Path::initializeIn(dir);
-
-#ifdef Q_OS_WIN32
-    // Earlier viewers kept settings and the pairing identity in the registry, which a Low process can read but
-    // not write: copied over once so the machines stay paired.
-    {
-        QSettings settings;
-        if (!QFile::exists(settings.fileName())) {
-            QSettings old("HKEY_CURRENT_USER\\Software\\GpuVM\\Viewer", QSettings::NativeFormat);
-            const QStringList keys = old.allKeys();
-            for (const QString& key : keys) {
-                settings.setValue(key, old.value(key));
-            }
-            settings.sync();
-        }
-    }
-#endif
 
     // One log per run (and a dump per crash) is written there: keep the newest few.
     QDir logs(Path::getLogDir());
@@ -245,6 +266,27 @@ bool Bridge::parseArguments(int& argc, char* argv[])
             m_HasDisplay = okX && okY;
             continue;
         }
+        if ((arg == "--gpuvm-identity-in" || arg == "--gpuvm-identity-out") && i + 1 < argc) {
+#ifdef Q_OS_WIN32
+            HANDLE pipe = inheritedPipe(QString::fromLocal8Bit(argv[++i]));
+            if (pipe == nullptr) {
+                return false;
+            }
+            if (arg == "--gpuvm-identity-in") {
+                bool read = readIdentity(pipe, m_IdentityCert, m_IdentityKey);
+                CloseHandle(pipe);
+                if (!read) {
+                    return false;
+                }
+            }
+            else {
+                m_IdentityOut = pipe;
+            }
+            continue;
+#else
+            return false;
+#endif
+        }
         if ((arg == "--gpuvm-pipe" || arg == "--gpuvm-token-env") && i + 1 < argc) {
             QString value = QString::fromLocal8Bit(argv[++i]);
             if (arg == "--gpuvm-pipe") {
@@ -275,6 +317,34 @@ bool Bridge::parseArguments(int& argc, char* argv[])
         return false;
     }
     return true;
+}
+
+bool Bridge::handBackIdentity(const QByteArray& cert, const QByteArray& key)
+{
+#ifdef Q_OS_WIN32
+    if (m_IdentityOut == nullptr) {
+        return false;
+    }
+    QJsonObject o;
+    o["cert"] = QString::fromLatin1(cert);
+    o["key"] = QString::fromLatin1(key);
+    QByteArray line = QJsonDocument(o).toJson(QJsonDocument::Compact);
+    DWORD done = 0;
+    bool ok = true;
+    while (ok && done < (DWORD)line.size()) {
+        DWORD n = 0;
+        ok = WriteFile(m_IdentityOut, line.constData() + done, (DWORD)line.size() - done, &n, nullptr) && n > 0;
+        done += n;
+    }
+    line.fill('\0');
+    CloseHandle(m_IdentityOut);
+    m_IdentityOut = nullptr;
+    return ok;
+#else
+    Q_UNUSED(cert);
+    Q_UNUSED(key);
+    return false;
+#endif
 }
 
 bool Bridge::start()
