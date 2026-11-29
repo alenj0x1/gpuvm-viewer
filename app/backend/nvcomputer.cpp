@@ -1,6 +1,7 @@
 #include "nvcomputer.h"
 #include "nvapp.h"
 #include "settings/compatfetcher.h"
+#include "gpuvm/bridge.h"
 
 #include <QUdpSocket>
 #include <QHostInfo>
@@ -194,6 +195,13 @@ NvComputer::NvComputer(NvHTTP& http, QString serverInfo)
     }
     else {
         this->remoteAddress = NvAddress();
+    }
+
+    // GpuVM: the machine says what it likes in serverinfo; only the address GpuVM gave is ever used.
+    if (GpuVM::Bridge::instance().quiet()) {
+        this->localAddress = NvAddress();
+        this->remoteAddress = NvAddress();
+        this->externalPort = http.httpPort();
     }
 
     // Real Nvidia host software (GeForce Experience and RTX Experience) both use the 'Mjolnir'

@@ -11,6 +11,7 @@
 #include <QImageReader>
 #include <QtEndian>
 #include <QNetworkProxy>
+#include <QAuthenticator>
 
 #define FAST_FAIL_TIMEOUT_MS 2000
 #define REQUEST_TIMEOUT_MS 5000
@@ -514,6 +515,16 @@ NvHTTP::openConnection(QUrl baseUrl,
     request.setAttribute(QNetworkRequest::ConnectionCacheExpiryTimeoutSecondsAttribute, 0);
 #endif
 
+    // GpuVM: a host never gets this user's Windows logon. A 401 with NTLM or Negotiate would otherwise be answered
+    // with the current credentials (SSPI): requests carry no credentials, and a challenge only ever gets a
+    // throwaway name and password, so the request fails instead.
+    request.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
+    auto authConnection = connect(m_Nam, &QNetworkAccessManager::authenticationRequired, this, [](QNetworkReply*, QAuthenticator* authenticator) {
+        qWarning() << "GpuVM: the host asked for authentication; refused";
+        authenticator->setUser(QStringLiteral("gpuvm-refused"));
+        authenticator->setPassword(QUuid::createUuid().toString());
+    });
+
     auto sslErrorsConnection = connect(m_Nam, &QNetworkAccessManager::sslErrors, this, &NvHTTP::handleSslErrors);
     QNetworkReply* reply = m_Nam->get(request);
 
@@ -543,6 +554,7 @@ NvHTTP::openConnection(QUrl baseUrl,
     m_Nam->clearAccessCache();
 #endif
     disconnect(sslErrorsConnection);
+    disconnect(authConnection);
 
     // Handle error
     if (reply->error() != QNetworkReply::NoError)
