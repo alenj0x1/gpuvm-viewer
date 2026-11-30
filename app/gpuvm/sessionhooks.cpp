@@ -190,6 +190,11 @@ static void uncloak()
     if (hwnd != 0) {
         BOOL off = FALSE;
         DwmSetWindowAttribute((HWND)hwnd, DWMWA_CLOAK, &off, sizeof(off));
+        // Raised while cloaked, the window handed the keyboard to its owner (the app): take it back, never from others.
+        HWND fg = GetForegroundWindow();
+        if (fg == nullptr || fg == GetWindow((HWND)hwnd, GW_OWNER)) {
+            SetForegroundWindow((HWND)hwnd);
+        }
     }
 #endif
 }
