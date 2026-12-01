@@ -2015,6 +2015,11 @@ void Session::exec()
     // sleep precision and more accurate callback timing.
     SDL_SetHint(SDL_HINT_TIMER_RESOLUTION, "1");
 
+    // GpuVM: between a machine's two screens, the click that brings the other window to the front reaches the machine.
+    if (GpuVM::Bridge::instance().sharedScreens()) {
+        SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+    }
+
     int currentDisplayIndex = SDL_GetWindowDisplayIndex(m_Window);
 
     // Now that we're about to stream, any SDL_QUIT event is expected

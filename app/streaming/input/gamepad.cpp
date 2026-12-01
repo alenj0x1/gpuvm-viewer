@@ -1,4 +1,5 @@
 #include "streaming/session.h"
+#include "gpuvm/bridge.h"
 
 #include <Limelight.h>
 #include "SDL_compat.h"
@@ -507,6 +508,10 @@ void SdlInputHandler::handleControllerDeviceEvent(SDL_ControllerDeviceEvent* eve
 {
     GamepadState* state;
 
+    if (GpuVM::Bridge::instance().secondScreen()) {
+        return;
+    }
+
     if (event->type == SDL_CONTROLLERDEVICEADDED) {
         int i;
         const char* name;
@@ -814,6 +819,10 @@ void SdlInputHandler::handleControllerDeviceEvent(SDL_ControllerDeviceEvent* eve
 void SdlInputHandler::handleJoystickArrivalEvent(SDL_JoyDeviceEvent* event)
 {
     SDL_assert(event->type == SDL_JOYDEVICEADDED);
+
+    if (GpuVM::Bridge::instance().secondScreen()) {
+        return;
+    }
 
     if (!SDL_IsGameController(event->which)) {
         char guidStr[33];
