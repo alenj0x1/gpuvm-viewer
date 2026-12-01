@@ -4,6 +4,9 @@
 #include "SDL_compat.h"
 #include "streaming/streamutils.h"
 #include "gpuvm/viewport.h"
+#include "gpuvm/bridge.h"
+
+#include <QJsonObject>
 
 void SdlInputHandler::notifyMouseLeave()
 {
@@ -289,6 +292,19 @@ void SdlInputHandler::updatePointerRegionLock()
 {
     // Pointer region lock is irrelevant in relative mouse mode
     if (SDL_GetRelativeMouseMode()) {
+        // GpuVM: SDL keeps the hidden pointer in the window with ClipCursor, which the sandbox refuses; GpuVM does it.
+        if (GpuVM::Bridge::instance().enabled()) {
+            int wx = 0, wy = 0, ww = 0, wh = 0;
+            SDL_GetWindowPosition(m_Window, &wx, &wy);
+            SDL_GetWindowSize(m_Window, &ww, &wh);
+            QJsonObject fence;
+            fence["on"] = true;
+            fence["x"] = wx;
+            fence["y"] = wy;
+            fence["w"] = ww;
+            fence["h"] = wh;
+            GpuVM::Bridge::instance().send("pointer-fence", fence);
+        }
         return;
     }
 
@@ -300,6 +316,11 @@ void SdlInputHandler::updatePointerRegionLock()
         Uint32 fullscreenFlags = SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN_DESKTOP;
         m_PointerRegionLockActive = (fullscreenFlags == SDL_WINDOW_FULLSCREEN) ||
                                     (fullscreenFlags != 0 && SDL_GetNumVideoDisplays() == 1);
+        // GpuVM: full screen keeps the pointer on the machine with any number of monitors (else the machine's pointer
+        // stays at the edge while the PC's goes on); free while an agent holds the machine or between its two screens.
+        if (GpuVM::Bridge::instance().enabled()) {
+            m_PointerRegionLockActive = fullscreenFlags != 0 && !m_AgentMouse && !GpuVM::Bridge::instance().sharedScreens();
+        }
     }
 
     // If region lock is enabled, grab the cursor so it can't accidentally leave our window.
@@ -321,6 +342,19 @@ void SdlInputHandler::updatePointerRegionLock()
 
         // SDL 2.0.18 lets us lock the cursor to a specific region
         SDL_SetWindowMouseRect(m_Window, &dst);
+        // GpuVM: in its sandbox the viewer may not clip the PC's pointer (ClipCursor needs the window station's
+        // attributes): GpuVM clips it to this area, on the screen, while this window is in front.
+        if (GpuVM::Bridge::instance().enabled()) {
+            int wx = 0, wy = 0;
+            SDL_GetWindowPosition(m_Window, &wx, &wy);
+            QJsonObject fence;
+            fence["on"] = true;
+            fence["x"] = wx + dst.x;
+            fence["y"] = wy + dst.y;
+            fence["w"] = dst.w;
+            fence["h"] = dst.h;
+            GpuVM::Bridge::instance().send("pointer-fence", fence);
+        }
 #elif SDL_VERSION_ATLEAST(2, 0, 15)
         // SDL 2.0.15 only lets us lock the cursor to the whole window
         SDL_SetWindowMouseGrab(m_Window, SDL_TRUE);
@@ -330,6 +364,11 @@ void SdlInputHandler::updatePointerRegionLock()
     }
     else {
         // Allow the cursor to leave the bounds of our video region or window
+        if (GpuVM::Bridge::instance().enabled()) {
+            QJsonObject fence;
+            fence["on"] = false;
+            GpuVM::Bridge::instance().send("pointer-fence", fence);
+        }
 #if SDL_VERSION_ATLEAST(2, 0, 18)
         SDL_SetWindowMouseRect(m_Window, nullptr);
 #elif SDL_VERSION_ATLEAST(2, 0, 15)
