@@ -42,6 +42,12 @@ public:
     // The app's content area moved or changed size.
     void setEmbedRect(const SDL_Rect& rect) { m_EmbedRect = rect; }
 
+    // One of the windows of a machine with two screens (--gpuvm-screens 2): the pointer moves freely between them,
+    // since each one shows a screen of the same machine.
+    bool sharedScreens() const { return m_Screens > 1; }
+    // The second of those windows (--gpuvm-second-screen): the main one plays the sound and takes the gamepads.
+    bool secondScreen() const { return m_SecondScreen; }
+
     // GpuVM pairs the viewer with --gpuvm-quiet: no window, the result is the exit code.
     bool quiet() const { return m_Quiet || enabled(); }
 
@@ -123,6 +129,8 @@ private:
     SDL_Rect m_EmbedRect = {};
     int m_DisplayX = 0;
     int m_DisplayY = 0;
+    int m_Screens = 1;
+    bool m_SecondScreen = false;
     QString m_Token;
     QByteArray m_IdentityCert;
     QByteArray m_IdentityKey;

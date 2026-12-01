@@ -261,6 +261,19 @@ bool Bridge::parseArguments(int& argc, char* argv[])
             }
             continue;
         }
+        if (arg == "--gpuvm-screens" && i + 1 < argc) {
+            bool ok = false;
+            int n = QString::fromLocal8Bit(argv[++i]).toInt(&ok);
+            if (!ok || n < 1 || n > 2) {
+                return false;
+            }
+            m_Screens = n;
+            continue;
+        }
+        if (arg == "--gpuvm-second-screen") {
+            m_SecondScreen = true;
+            continue;
+        }
         if (arg == "--gpuvm-quiet") {
             m_Quiet = true;
             continue;
