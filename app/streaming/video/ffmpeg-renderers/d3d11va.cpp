@@ -1108,14 +1108,14 @@ void D3D11VARenderer::renderVideo(AVFrame* frame)
     }
 }
 
-// GpuVM: the decoded frame (NV12 or P010) copied to a staging texture and read back once, on the render thread with
+// GpuVM: the decoded frame (NV12, P010 or AYUV) copied to a staging texture and read back once, on the render thread with
 // the context lock held. A screenshot costs this frame one GPU copy and one wait for it (lab 044).
 void D3D11VARenderer::gpuvmGrabFrame(AVFrame* frame)
 {
     GpuVM::Capture& capture = GpuVM::Capture::instance();
     D3D11_TEXTURE2D_DESC desc;
     m_RenderSharedTextureArray->GetDesc(&desc);
-    if (desc.Format != DXGI_FORMAT_NV12 && desc.Format != DXGI_FORMAT_P010) {
+    if (desc.Format != DXGI_FORMAT_NV12 && desc.Format != DXGI_FORMAT_P010 && desc.Format != DXGI_FORMAT_AYUV) {
         capture.screenshotFailed("format");
         return;
     }
@@ -1148,13 +1148,32 @@ void D3D11VARenderer::gpuvmGrabFrame(AVFrame* frame)
     planes->colorspace = frame->colorspace;
     planes->fullRange = frame->color_range == AVCOL_RANGE_JPEG;
     planes->pq = frame->color_trc == AVCOL_TRC_SMPTE2084;
+    const uint8_t* base = (const uint8_t*)mapped.pData;
+    if (desc.Format == DXGI_FORMAT_AYUV) {
+        // 4:4:4, one plane: V, U, Y, A per pixel.
+        planes->full = true;
+        planes->luma.resize((size_t)frame->width * frame->height);
+        planes->chroma.resize((size_t)frame->width * frame->height * 2);
+        for (int y = 0; y < frame->height; y++) {
+            const uint8_t* row = base + (size_t)y * mapped.RowPitch;
+            uint8_t* luma = &planes->luma[(size_t)y * frame->width];
+            uint8_t* uv = &planes->chroma[(size_t)y * frame->width * 2];
+            for (int x = 0; x < frame->width; x++) {
+                luma[x] = row[x * 4 + 2];
+                uv[x * 2] = row[x * 4 + 1];
+                uv[x * 2 + 1] = row[x * 4];
+            }
+        }
+        m_RenderDeviceContext->Unmap(staging.Get(), 0);
+        capture.screenshotTaken(std::move(planes));
+        return;
+    }
     int bps = planes->tenBit ? 2 : 1;
     size_t lumaRow = (size_t)frame->width * bps;
     size_t chromaRow = (size_t)((frame->width + 1) / 2) * 2 * bps;
     int chromaRows = (frame->height + 1) / 2;
     planes->luma.resize(lumaRow * frame->height);
     planes->chroma.resize(chromaRow * chromaRows);
-    const uint8_t* base = (const uint8_t*)mapped.pData;
     for (int y = 0; y < frame->height; y++) {
         memcpy(&planes->luma[y * lumaRow], base + (size_t)y * mapped.RowPitch, lumaRow);
     }

@@ -1169,7 +1169,9 @@ bool Session::validateLaunch(SDL_Window* testWindow)
                                               m_StreamConfig.width,
                                               m_StreamConfig.height,
                                               m_StreamConfig.fps) != DecoderAvailability::Hardware) {
-                    if (m_Preferences->videoDecoderSelection == StreamingPreferences::VDS_FORCE_HARDWARE) {
+                    // GpuVM asks for 4:4:4 on every PC: where the GPU can't decode it, 4:2:0, never the CPU.
+                    if (m_Preferences->videoDecoderSelection == StreamingPreferences::VDS_FORCE_HARDWARE ||
+                        GpuVM::Bridge::instance().enabled()) {
                         m_SupportedVideoFormats.removeFirst();
                     }
                     else {
@@ -2637,7 +2639,7 @@ bool Session::handleGpuVMCommand(QJsonObject* command)
     }
     else if (type == "capture-setup") {
         GpuVM::Capture::instance().configure(command->value("replay").toBool(), command->value("seconds").toInt(30),
-                                             command->value("lang").toString());
+                                             command->value("lang").toString(), command->value("recordFps").toInt(60));
     }
     return false;
 }

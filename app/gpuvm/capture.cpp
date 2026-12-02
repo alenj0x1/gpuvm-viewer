@@ -120,6 +120,7 @@ const char* text(const QString& lang, const char* key)
     static const Entry entries[] = {
         { "shot", "Captura guardada", "Screenshot saved" },
         { "recording", "Grabación guardada", "Recording saved" },
+        { "saving", "Guardando la grabación…", "Saving the recording…" },
         { "replay", "Clip guardado", "Clip saved" },
         { "replay-off", "Activa los últimos 30 s en Ajustes", "Turn on the last 30 s in Settings" },
         { "disk-full", "No hay espacio en el disco", "The disk is full" },
@@ -170,8 +171,8 @@ QImage toImage(const FramePlanes& f, int step = 1)
     const float cOff = 128.0f * s, cScale = f.fullRange ? maxCode : 224.0f * s;
     const int bps = f.tenBit ? 2 : 1;
     const size_t lumaPitch = (size_t)f.width * bps;
-    const size_t chromaPitch = (size_t)((f.width + 1) / 2) * 2 * bps;
-    const int cw = (f.width + 1) / 2, ch = (f.height + 1) / 2;
+    const size_t chromaPitch = f.full ? (size_t)f.width * 2 * bps : (size_t)((f.width + 1) / 2) * 2 * bps;
+    const int cw = f.full ? f.width : (f.width + 1) / 2, ch = f.full ? f.height : (f.height + 1) / 2;
 
     auto sample = [&](const std::vector<uint8_t>& plane, size_t offset) -> float {
         if (bps == 1) return plane[offset];
@@ -193,13 +194,13 @@ QImage toImage(const FramePlanes& f, int step = 1)
         uchar* out = img.scanLine(oy);
         int y = oy * step;
         // Chroma sits halfway between two rows of luma (4:2:0, left-aligned horizontally).
-        float cyf = std::clamp((y - 0.5f) / 2.0f, 0.0f, (float)(ch - 1));
+        float cyf = f.full ? (float)y : std::clamp((y - 0.5f) / 2.0f, 0.0f, (float)(ch - 1));
         int cy0 = (int)cyf, cy1 = std::min(cy0 + 1, ch - 1);
         float wy = cyf - cy0;
         for (int ox = 0; ox < img.width(); ox++) {
             int x = ox * step;
             float Y = (sample(f.luma, (size_t)y * lumaPitch + (size_t)x * bps) - yOff) / yScale;
-            float cxf = std::min(x / 2.0f, (float)(cw - 1));
+            float cxf = f.full ? (float)x : std::min(x / 2.0f, (float)(cw - 1));
             int cx0 = (int)cxf, cx1 = std::min(cx0 + 1, cw - 1);
             float wx = cxf - cx0;
             auto chroma = [&](int k) {
@@ -264,6 +265,8 @@ struct Capture::Impl {
     // The stream (lock).
     Mp4VideoInfo video;
     int videoFormat = 0;  // Limelight's VIDEO_FORMAT_* (bit depth, chroma)
+    int streamFps = 60;
+    int recordFps = 60;   // the person's recordings when turned into H.264; 0: the stream's own rate
     bool haveVideo = false;
     Mp4AudioInfo opus;
     bool haveAudio = false;
@@ -416,7 +419,7 @@ static void showNotice(Capture::Impl* d, const char* key)
 
 // --- Stream ------------------------------------------------------------------------------------------------------
 
-void Capture::setVideoFormat(int videoFormat, int width, int height, int)
+void Capture::setVideoFormat(int videoFormat, int width, int height, int frameRate)
 {
     Impl* d = impl();
     Mp4VideoInfo v;
@@ -430,6 +433,7 @@ void Capture::setVideoFormat(int videoFormat, int width, int height, int)
         changed = d->haveVideo && (d->video.codec != v.codec || d->video.width != v.width || d->video.height != v.height ||
                                    d->videoFormat != videoFormat);
         d->videoFormat = videoFormat;
+        d->streamFps = frameRate > 0 ? frameRate : 60;
         // Color is set from the frames themselves (onVideoFrame).
         v.primaries = d->video.primaries;
         v.transfer = d->video.transfer;
@@ -619,54 +623,90 @@ static QString latestThumb(Capture::Impl* d)
 
 namespace {
 
+// How a file's picture is written.
+struct Encoding {
+    enum Kind { AsItComes, Live, AfterStop } kind = AsItComes;
+    Transcoder::Settings settings;
+};
+
+// The person's recordings are H.264 4:2:0, which every Windows player opens: a 4:4:4 or HEVC/AV1 stream is turned
+// into it at the chosen rate (fps 0: the stream's own). At 60 fps that happens while recording (Windows' encoder on
+// the CPU, ~1 core); at the stream's rate (up to 120 fps, Windows' encoder's limit, more than the CPU keeps up with live) the packets wait in a
+// file next to the recording and are turned after it stops. Agents' recordings are always light (30 fps, live).
+Encoding encodingFor(int videoFormat, bool light, int recordFps, int streamFps)
+{
+    Encoding e;
+    if (!Transcoder::supported(videoFormat)) {
+        return e;
+    }
+    if (light) {
+        e.kind = Encoding::Live;
+        return e;
+    }
+    bool playable = (videoFormat & VIDEO_FORMAT_MASK_H264) && !(videoFormat & VIDEO_FORMAT_MASK_YUV444);
+    if (playable) {
+        return e;
+    }
+    // The person's own: sharper than an agent's (lab 061's quality 60 is for a desktop seen later at a glance).
+    e.settings.quality = 75;
+    e.settings.keySeconds = 2;
+    e.settings.fps = recordFps > 0 ? std::min(recordFps, std::max(streamFps, 1)) : std::max(streamFps, 1);
+    e.kind = recordFps > 0 && recordFps <= 60 ? Encoding::Live : Encoding::AfterStop;
+    return e;
+}
+
 // One MP4 in the Captures folder (RecordFile: picture, sound, silence), announced to the app when finished. Lives on
 // the thread that writes.
 class FileOut
 {
 public:
-    // light: the picture re-encoded small (an agent's work, transcoder.h), when the stream's format allows it and
-    // the decoder and encoder open; otherwise the stream as it comes.
-    bool open(const Mp4VideoInfo& video, const Mp4AudioInfo* opus, const char* prefix, bool light = false, int videoFormat = 0)
+    bool open(const Mp4VideoInfo& video, const Mp4AudioInfo* opus, const char* prefix, const Encoding& encoding = Encoding())
     {
         m_Name = newName(prefix, "mp4");
         m_Part = capturesDir() + "/" + m_Name + ".part";
         m_Video = video;
-        Mp4VideoInfo written = video;
-        if (light && Transcoder::supported(videoFormat)) {
-            m_Light = std::make_unique<Transcoder>();
-            if (m_Light->open(video.codec, video.width, video.height, Transcoder::Settings())) {
-                written.codec = VideoCodec::H264;
-            }
-            else {
-                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "GpuVM capture: light recording unavailable (%s), recording the stream as it comes",
-                            m_Light->error().c_str());
-                m_Light.reset();
-            }
+        m_Encoding = encoding;
+        if (opus != nullptr) {
+            m_Opus = *opus;
+            m_HaveOpus = true;
         }
-        return m_File.open(QDir::toNativeSeparators(m_Part).toStdWString(), written, opus);
+        if (encoding.kind == Encoding::AfterStop) {
+            m_Spool.setFileName(m_Part + ".packets");
+            return m_Spool.open(QIODevice::WriteOnly | QIODevice::Truncate);
+        }
+        if (encoding.kind == Encoding::Live && !openTranscoder()) {
+            m_Encoding.kind = Encoding::AsItComes;
+        }
+        return openFile();
     }
     bool add(const Packet& p)
     {
-        if (!p.video) {
-            return m_File.addAudio(p.data->data(), p.data->size(), p.timeUs);
+        if (m_Spool.isOpen()) {
+            // type (1 video, 2 video key, 0 sound), time, length, data
+            const uint8_t type = p.video ? (p.key ? 2 : 1) : 0;
+            const uint32_t length = (uint32_t)p.data->size();
+            return m_Spool.write((const char*)&type, 1) == 1 && m_Spool.write((const char*)&p.timeUs, 8) == 8 &&
+                   m_Spool.write((const char*)&length, 4) == 4 &&
+                   m_Spool.write((const char*)p.data->data(), length) == (qint64)length;
         }
-        if (!m_Light) {
-            return m_File.addVideo(p.data->data(), p.data->size(), p.timeUs, p.key);
-        }
-        if (!m_Light->push(p.data->data(), p.data->size(), p.timeUs, p.key, m_Encoded)) {
-            return false;
-        }
-        return writeEncoded();
+        return write(p.video, p.key, p.timeUs, p.data->data(), p.data->size());
     }
+    // A recording whose picture is turned only once it stops (the person may see "Saving the recording" meanwhile).
+    bool convertsAfterStop() const { return m_Spool.isOpen(); }
     // Finishes the file and announces it (with a small picture for the panel); false (and nothing announced) if it
     // failed or had no picture.
     bool finish(const char* kind, const QString& thumb)
     {
-        if (m_Light) {
-            m_Light->drain(m_Encoded);
+        if (m_Spool.isOpen() && !convertSpool()) {
+            m_File.close();
+            QFile::remove(m_Part);
+            return false;
+        }
+        if (m_Live) {
+            m_Live->drain(m_Encoded);
             writeEncoded();
-            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "GpuVM capture: %s", m_Light->summary().c_str());
-            m_Light.reset();
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "GpuVM capture: %s", m_Live->summary().c_str());
+            m_Live.reset();
         }
         bool started = m_File.started();
         bool ok = m_File.close() && started;
@@ -685,6 +725,74 @@ public:
     }
 
 private:
+    bool openTranscoder()
+    {
+        // Windows' encoder takes up to 120 fps: a faster stream is saved at 120, else 60.
+        for (int fps : { m_Encoding.settings.fps, 120, 60 }) {
+            if (fps > m_Encoding.settings.fps) {
+                continue;
+            }
+            Transcoder::Settings s = m_Encoding.settings;
+            s.fps = fps;
+            m_Live = std::make_unique<Transcoder>();
+            if (m_Live->open(m_Video.codec, m_Video.width, m_Video.height, s)) {
+                return true;
+            }
+        }
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "GpuVM capture: re-encoding unavailable (%s), recording the stream as it comes",
+                    m_Live->error().c_str());
+        m_Live.reset();
+        return false;
+    }
+    bool openFile()
+    {
+        Mp4VideoInfo written = m_Video;
+        if (m_Live) {
+            written.codec = VideoCodec::H264;
+        }
+        return m_File.open(QDir::toNativeSeparators(m_Part).toStdWString(), written, m_HaveOpus ? &m_Opus : nullptr);
+    }
+    bool write(bool video, bool key, int64_t timeUs, const uint8_t* data, size_t size)
+    {
+        if (!video) {
+            return m_File.addAudio(data, size, timeUs);
+        }
+        if (!m_Live) {
+            return m_File.addVideo(data, size, timeUs, key);
+        }
+        return m_Live->push(data, size, timeUs, key, m_Encoded) && writeEncoded();
+    }
+    // The packets kept while recording, turned into the file now, one at a time.
+    bool convertSpool()
+    {
+        const QString spool = m_Spool.fileName();
+        m_Spool.close();
+        if (!openTranscoder()) {
+            m_Encoding.kind = Encoding::AsItComes;  // the stream as it came is still a recording
+        }
+        bool ok = openFile();
+        QFile in(spool);
+        ok = ok && in.open(QIODevice::ReadOnly);
+        std::vector<uint8_t> data;
+        while (ok && !in.atEnd()) {
+            uint8_t type = 0;
+            int64_t timeUs = 0;
+            uint32_t length = 0;
+            // A frame is a few MB at most: a bigger length is a damaged file, not a reason to take the memory.
+            if (in.read((char*)&type, 1) != 1 || in.read((char*)&timeUs, 8) != 8 || in.read((char*)&length, 4) != 4 ||
+                length > (64u << 20)) {
+                break;
+            }
+            data.resize(length);
+            if (in.read((char*)data.data(), length) != (qint64)length) {
+                break;
+            }
+            ok = write(type != 0, type == 2, timeUs, data.data(), data.size());
+        }
+        in.close();
+        QFile::remove(spool);
+        return ok;
+    }
     bool writeEncoded()
     {
         bool ok = true;
@@ -697,8 +805,12 @@ private:
 
     RecordFile m_File;
     Mp4VideoInfo m_Video;
+    Mp4AudioInfo m_Opus;
+    bool m_HaveOpus = false;
+    Encoding m_Encoding;
+    QFile m_Spool;
     QString m_Name, m_Part;
-    std::unique_ptr<Transcoder> m_Light;
+    std::unique_ptr<Transcoder> m_Live;
     std::vector<EncodedFrame> m_Encoded;
 };
 
@@ -734,7 +846,7 @@ void Capture::setRecording(bool on, bool light)
     Mp4VideoInfo video;
     Mp4AudioInfo opus;
     bool haveAudio;
-    int videoFormat;
+    int videoFormat, recordFps, streamFps;
     {
         std::lock_guard<std::mutex> g(d->lock);
         if (!d->haveVideo) {
@@ -745,6 +857,8 @@ void Capture::setRecording(bool on, bool light)
         opus = d->opus;
         haveAudio = d->haveAudio;
         videoFormat = d->videoFormat;
+        recordFps = d->recordFps;
+        streamFps = d->streamFps;
     }
     QDir().mkpath(capturesDir());
     if (freeBytes(capturesDir()) < kMinFreeToStart) {
@@ -770,15 +884,16 @@ void Capture::setRecording(bool on, bool light)
     m_ThumbWanted = true;
     Viewport::requestRedraw();
 
-    d->recorder = std::thread([d, video, opus, haveAudio, videoFormat, light]() {
+    d->recorder = std::thread([d, video, opus, haveAudio, videoFormat, light, recordFps, streamFps]() {
+        const Encoding encoding = encodingFor(videoFormat, light, recordFps, streamFps);
 #ifdef Q_OS_WIN32
-        if (light) {
+        if (encoding.kind != Encoding::AsItComes) {
             // Decoding and encoding again never take the CPU from the live picture's threads.
             SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
         }
 #endif
         auto out = std::make_unique<FileOut>();
-        bool ok = out->open(video, haveAudio ? &opus : nullptr, "clip", light, videoFormat);
+        bool ok = out->open(video, haveAudio ? &opus : nullptr, "clip", encoding);
         const char* failure = ok ? nullptr : "write";
         Uint32 lastSpaceCheck = SDL_GetTicks();
         for (;;) {
@@ -801,16 +916,19 @@ void Capture::setRecording(bool on, bool light)
                     Mp4VideoInfo next;
                     Mp4AudioInfo nextOpus;
                     bool nextAudio;
-                    int nextFormat;
+                    int nextFormat, nextFps;
                     {
                         std::lock_guard<std::mutex> g(d->lock);
                         next = d->video;
                         nextOpus = d->opus;
                         nextAudio = d->haveAudio;
                         nextFormat = d->videoFormat;
+                        nextFps = d->streamFps;
                     }
                     out = std::make_unique<FileOut>();
-                    if (!out->open(next, nextAudio ? &nextOpus : nullptr, "clip", light, nextFormat)) failure = "write";
+                    if (!out->open(next, nextAudio ? &nextOpus : nullptr, "clip", encodingFor(nextFormat, light, recordFps, nextFps))) {
+                        failure = "write";
+                    }
                     continue;
                 }
                 if (!out->add(p)) {
@@ -826,6 +944,9 @@ void Capture::setRecording(bool on, bool light)
             if (stop || failure != nullptr) {
                 break;
             }
+        }
+        if (out->convertsAfterStop() && failure == nullptr) {
+            showNotice(d, "saving");
         }
         bool saved = out->finish("recording", latestThumb(d));
         if (failure == nullptr && !saved) {
@@ -858,7 +979,7 @@ void Capture::setRecording(bool on, bool light)
     ensureOverlayTimer(d);
 }
 
-void Capture::configure(bool replay, int seconds, const QString& lang)
+void Capture::configure(bool replay, int seconds, const QString& lang, int recordFps)
 {
     Impl* d = impl();
     // Files a past session left behind (the viewer or the app closed while writing or before moving them).
@@ -875,6 +996,7 @@ void Capture::configure(bool replay, int seconds, const QString& lang)
     std::lock_guard<std::mutex> g(d->lock);
     d->lang = lang == QLatin1String("en") ? "en" : "es";
     d->replaySeconds = std::clamp(seconds, 10, 120);
+    d->recordFps = recordFps <= 0 ? 0 : std::clamp(recordFps, 10, 240);
     if (!replay) {
         d->ring.clear();
         d->ringBytes = 0;
@@ -907,6 +1029,7 @@ void Capture::saveReplay()
     Mp4VideoInfo video;
     Mp4AudioInfo opus;
     bool haveAudio;
+    Encoding encoding;
     {
         std::lock_guard<std::mutex> g(d->lock);
         for (const Segment& s : d->ring) {
@@ -915,6 +1038,11 @@ void Capture::saveReplay()
         video = d->video;
         opus = d->opus;
         haveAudio = d->haveAudio;
+        encoding = encodingFor(d->videoFormat, false, d->recordFps, d->streamFps);
+    }
+    // The seconds are all here already: turned at once, at any rate.
+    if (encoding.kind == Encoding::AfterStop) {
+        encoding.kind = Encoding::Live;
     }
     if (packets.empty()) {
         d->saving = false;
@@ -930,9 +1058,17 @@ void Capture::saveReplay()
     }
     m_ThumbWanted = true;
     Viewport::requestRedraw();
-    d->saver = std::thread([d, packets = std::move(packets), video, opus, haveAudio, thumbBefore]() {
+    if (encoding.kind != Encoding::AsItComes) {
+        showNotice(d, "saving");
+    }
+    d->saver = std::thread([d, packets = std::move(packets), video, opus, haveAudio, thumbBefore, encoding]() {
+#ifdef Q_OS_WIN32
+        if (encoding.kind != Encoding::AsItComes) {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        }
+#endif
         FileOut out;
-        bool ok = out.open(video, haveAudio ? &opus : nullptr, "replay");
+        bool ok = out.open(video, haveAudio ? &opus : nullptr, "replay", encoding);
         for (const Packet& p : packets) {
             if (!ok) break;
             ok = out.add(p);

@@ -1,4 +1,5 @@
-// GpuVM viewer: a light copy of the stream for the recordings GpuVM keeps of agents' work.
+// GpuVM viewer: a light copy of the stream for the recordings GpuVM keeps of agents' work, and the person's own
+// recordings of a 4:4:4 or HEVC/AV1 stream turned into H.264 4:2:0 that every Windows player opens (lab 089).
 //
 // The stream comes at the host's refresh rate (180 fps) and ~16-21 Mb/s, which is what the person needs to use the
 // machine live but ~7 GB per hour of agent work on disk (lab 057). For those recordings the recorder decodes the
@@ -9,7 +10,7 @@
 // against the same frames nearly lossless. H.264 so every Windows player opens the file.
 //
 // What the person sees live is untouched: the renderer's decoder and picture are not shared with this. Only 8-bit
-// 4:2:0 streams (H.264, HEVC, AV1); others are recorded as they come (the caller checks `supported`).
+// streams (H.264, HEVC, AV1; 4:2:0 or 4:4:4); 10-bit ones are recorded as they come (the caller checks `supported`).
 //
 // Plain C++ with FFmpeg's decoders and Media Foundation, no Qt: lab 061 runs it on its own.
 
@@ -78,6 +79,7 @@ public:
 
 private:
     bool openDecoder(VideoCodec codec);
+    void downsample444(const AVFrame* src, uint8_t* luma, uint8_t* uv) const;
     bool openEncoder();
     bool receiveFrames(std::vector<EncodedFrame>& out);
     bool encode(const AVFrame* frame, int64_t timeUs, std::vector<EncodedFrame>& out);
