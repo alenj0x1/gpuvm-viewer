@@ -87,7 +87,8 @@ void keepGpuClocksUp(bool on)
     if (!adapter) {
         return;
     }
-    HMODULE nvapi = LoadLibraryW(L"nvapi64.dll");
+    // From System32 only: never a copy next to the viewer.
+    HMODULE nvapi = LoadLibraryExW(L"nvapi64.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     auto query = nvapi ? reinterpret_cast<QueryInterfaceFn>(GetProcAddress(nvapi, "nvapi_QueryInterface")) : nullptr;
     auto initialize = query ? reinterpret_cast<InitializeFn>(query(kNvInitialize)) : nullptr;
     s_SetSleepMode = query ? reinterpret_cast<SetSleepModeFn>(query(kNvSetSleepMode)) : nullptr;

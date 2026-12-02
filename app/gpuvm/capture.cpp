@@ -778,7 +778,9 @@ private:
             uint8_t type = 0;
             int64_t timeUs = 0;
             uint32_t length = 0;
-            if (in.read((char*)&type, 1) != 1 || in.read((char*)&timeUs, 8) != 8 || in.read((char*)&length, 4) != 4) {
+            // A frame is a few MB at most: a bigger length is a damaged file, not a reason to take the memory.
+            if (in.read((char*)&type, 1) != 1 || in.read((char*)&timeUs, 8) != 8 || in.read((char*)&length, 4) != 4 ||
+                length > (64u << 20)) {
                 break;
             }
             data.resize(length);
