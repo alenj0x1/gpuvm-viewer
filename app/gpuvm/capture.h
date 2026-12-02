@@ -2,9 +2,11 @@
 //
 // - Screenshot: the next decoded frame (the machine's own picture at its full resolution, never the panel or the
 //   viewer's overlays) is copied by the renderer and saved as PNG on a worker thread.
-// - Recording: the stream's own H.264/HEVC/AV1 is written to MP4 as it arrives (mp4writer.h), no re-encoding; the
-//   sound goes in as AAC (audiotrack.h). It starts at a key frame (one is asked for) and a new file starts if the
-//   stream's format changes. A light recording (an agent's work) is re-encoded small on the way (transcoder.h).
+// - Recording: an H.264 4:2:0 stream is written to MP4 as it arrives (mp4writer.h), no re-encoding; a 4:4:4 or
+//   HEVC/AV1 one is turned into H.264 4:2:0 that every Windows player opens (transcoder.h): at 60 fps while
+//   recording, at the stream's rate once it stops. The sound goes in as AAC (audiotrack.h). It starts at a key frame
+//   (one is asked for) and a new file starts if the stream's format changes. A light recording (an agent's work) is
+//   re-encoded small on the way.
 // - Replay: when turned on, the last seconds of packets stay in memory (from a key frame on, capped), and can be
 //   saved as a clip.
 //
@@ -32,8 +34,9 @@ struct FramePlanes {
     int width = 0;
     int height = 0;
     bool tenBit = false;           // P010 (16 bits per sample, value in the high 10) instead of NV12
+    bool full = false;             // 4:4:4 (AYUV): chroma at full resolution instead of half
     std::vector<uint8_t> luma;     // width * bytes per sample per row, height rows
-    std::vector<uint8_t> chroma;   // interleaved U/V at half resolution
+    std::vector<uint8_t> chroma;   // interleaved U/V at half resolution (full with `full`)
     int colorspace = 1;            // AVColorSpace
     bool fullRange = false;
     bool pq = false;               // HDR10 (SMPTE ST 2084)
@@ -55,12 +58,13 @@ public:
     // Commands (main thread): from the app's panel and from the viewer's keys.
     void screenshot();
     // light: re-encoded at 30 fps and a desktop's bitrate (transcoder.h), for the recordings GpuVM keeps of agents'
-    // work; the person's own recordings keep the stream as it comes.
+    // work. The person's own keep an H.264 4:2:0 stream as it comes and turn any other into H.264 (capture.cpp).
     void setRecording(bool on, bool light = false);
     void toggleRecording() { setRecording(!m_Recording.load()); }
     void saveReplay();
-    // The app's settings: replay on or off, its length, and the language of the short notices over the picture.
-    void configure(bool replay, int seconds, const QString& lang);
+    // The app's settings: replay on or off, its length, the language of the short notices over the picture, and the
+    // frame rate of the person's recordings when they are turned into H.264 (0: the stream's own).
+    void configure(bool replay, int seconds, const QString& lang, int recordFps = 60);
 
     // Renderer (render thread): whether it should copy the next frame it draws (a screenshot, or a small picture
     // for the panel to show a recording by), and the copy.

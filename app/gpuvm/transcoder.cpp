@@ -84,7 +84,7 @@ Transcoder::~Transcoder()
 
 bool Transcoder::supported(int videoFormat)
 {
-    return (videoFormat & (VIDEO_FORMAT_MASK_10BIT | VIDEO_FORMAT_MASK_YUV444)) == 0;
+    return (videoFormat & VIDEO_FORMAT_MASK_10BIT) == 0;
 }
 
 void Transcoder::close()
@@ -332,6 +332,34 @@ bool Transcoder::receiveFrames(std::vector<EncodedFrame>& out)
     }
 }
 
+void Transcoder::downsample444(const AVFrame* src, uint8_t* luma, uint8_t* uv) const
+{
+    const bool packed = src->format == AV_PIX_FMT_VUYX;
+    // Packed VUYX: V, U, Y, X per pixel. Planar: Y, U, V planes.
+    const auto sample = [src, packed](int plane, int x, int y) -> int {
+        if (packed) {
+            static const int offset[3] = { 2, 1, 0 };
+            return src->data[0][(size_t)y * src->linesize[0] + (size_t)x * 4 + offset[plane]];
+        }
+        return src->data[plane][(size_t)y * src->linesize[plane] + x];
+    };
+    for (int y = 0; y < m_Height; y++) {
+        uint8_t* row = luma + (size_t)y * m_Width;
+        for (int x = 0; x < m_Width; x++) {
+            row[x] = (uint8_t)sample(0, x, y);
+        }
+    }
+    for (int y = 0; y < m_Height / 2; y++) {
+        uint8_t* row = uv + (size_t)y * m_Width;
+        for (int x = 0; x < m_Width / 2; x++) {
+            for (int c = 1; c <= 2; c++) {
+                int sum = sample(c, 2 * x, 2 * y) + sample(c, 2 * x + 1, 2 * y) + sample(c, 2 * x, 2 * y + 1) + sample(c, 2 * x + 1, 2 * y + 1);
+                row[x * 2 + c - 1] = (uint8_t)((sum + 2) / 4);
+            }
+        }
+    }
+}
+
 bool Transcoder::encode(const AVFrame* frame, int64_t timeUs, std::vector<EncodedFrame>& out)
 {
 #ifdef _WIN32
@@ -339,7 +367,7 @@ bool Transcoder::encode(const AVFrame* frame, int64_t timeUs, std::vector<Encode
     if (frame->format == AV_PIX_FMT_D3D11) {
         // Only the frames kept leave the GPU.
         av_frame_unref(m_SwFrame);
-        m_SwFrame->format = AV_PIX_FMT_NV12;
+        m_SwFrame->format = frame->hw_frames_ctx ? ((AVHWFramesContext*)frame->hw_frames_ctx->data)->sw_format : AV_PIX_FMT_NV12;
         if (av_hwframe_transfer_data(m_SwFrame, frame, 0) < 0) {
             m_Counts.badPackets++;
             return true;
@@ -351,7 +379,11 @@ bool Transcoder::encode(const AVFrame* frame, int64_t timeUs, std::vector<Encode
     }
     bool nv12 = src->format == AV_PIX_FMT_NV12;
     bool planar = src->format == AV_PIX_FMT_YUV420P || src->format == AV_PIX_FMT_YUVJ420P;
-    if (!nv12 && !planar) {
+    // 4:4:4 (the GPU's decoder hands out packed VUYX, the CPU's planar): Windows' encoder takes 4:2:0, each chroma
+    // sample the mean of its 2x2 block.
+    bool packed444 = src->format == AV_PIX_FMT_VUYX;
+    bool planar444 = src->format == AV_PIX_FMT_YUV444P || src->format == AV_PIX_FMT_YUVJ444P;
+    if (!nv12 && !planar && !packed444 && !planar444) {
         const char* name = av_get_pix_fmt_name((AVPixelFormat)src->format);
         m_Error = std::string("format ") + (name ? name : "?");
         return true;
@@ -365,12 +397,15 @@ bool Transcoder::encode(const AVFrame* frame, int64_t timeUs, std::vector<Encode
     }
     BYTE* p = nullptr;
     buffer->Lock(&p, nullptr, nullptr);
-    for (int y = 0; y < m_Height; y++) {
-        memcpy(p + (size_t)y * m_Width, src->data[0] + (size_t)y * src->linesize[0], (size_t)m_Width);
-    }
     BYTE* uv = p + lumaBytes;
     const int ch = m_Height / 2, cw = m_Width / 2;
-    for (int y = 0; y < ch; y++) {
+    if (packed444 || planar444) {
+        downsample444(src, p, uv);
+    }
+    for (int y = 0; y < m_Height && !packed444 && !planar444; y++) {
+        memcpy(p + (size_t)y * m_Width, src->data[0] + (size_t)y * src->linesize[0], (size_t)m_Width);
+    }
+    for (int y = 0; y < ch && !packed444 && !planar444; y++) {
         BYTE* row = uv + (size_t)y * m_Width;
         if (nv12) {
             memcpy(row, src->data[1] + (size_t)y * src->linesize[1], (size_t)m_Width);
