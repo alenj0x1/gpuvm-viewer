@@ -312,7 +312,9 @@ bool Transcoder::receiveFrames(std::vector<EncodedFrame>& out)
         m_Counts.decoded++;
         int64_t t = m_Frame->best_effort_timestamp != AV_NOPTS_VALUE ? m_Frame->best_effort_timestamp : m_Frame->pts;
         const int64_t interval = 1'000'000 / m_Settings.fps;
-        bool keep = m_NextUs == INT64_MIN || t >= m_NextUs;
+        // A quarter of an interval early still counts: the stream's frames jitter by a millisecond or so, and 180 fps
+        // turned into 120 kept one frame in two instead of two in three (lab 089).
+        bool keep = m_NextUs == INT64_MIN || t + interval / 4 >= m_NextUs;
         if (keep) {
             // Evenly spaced on the stream's clock; after a pause (a still screen sends nothing) it starts again from
             // the frame that broke it.
