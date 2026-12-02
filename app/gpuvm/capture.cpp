@@ -631,7 +631,7 @@ struct Encoding {
 
 // The person's recordings are H.264 4:2:0, which every Windows player opens: a 4:4:4 or HEVC/AV1 stream is turned
 // into it at the chosen rate (fps 0: the stream's own). At 60 fps that happens while recording (Windows' encoder on
-// the CPU, ~1 core); at the stream's rate (up to 180 fps, more than the CPU keeps up with live) the packets wait in a
+// the CPU, ~1 core); at the stream's rate (up to 120 fps, Windows' encoder's limit, more than the CPU keeps up with live) the packets wait in a
 // file next to the recording and are turned after it stops. Agents' recordings are always light (30 fps, live).
 Encoding encodingFor(int videoFormat, bool light, int recordFps, int streamFps)
 {
@@ -727,9 +727,17 @@ public:
 private:
     bool openTranscoder()
     {
-        m_Live = std::make_unique<Transcoder>();
-        if (m_Live->open(m_Video.codec, m_Video.width, m_Video.height, m_Encoding.settings)) {
-            return true;
+        // Windows' encoder takes up to 120 fps: a faster stream is saved at 120, else 60.
+        for (int fps : { m_Encoding.settings.fps, 120, 60 }) {
+            if (fps > m_Encoding.settings.fps) {
+                continue;
+            }
+            Transcoder::Settings s = m_Encoding.settings;
+            s.fps = fps;
+            m_Live = std::make_unique<Transcoder>();
+            if (m_Live->open(m_Video.codec, m_Video.width, m_Video.height, s)) {
+                return true;
+            }
         }
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "GpuVM capture: re-encoding unavailable (%s), recording the stream as it comes",
                     m_Live->error().c_str());
