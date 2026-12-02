@@ -91,6 +91,13 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
             m_MouseCursorCapturedVisibilityState = !m_MouseCursorCapturedVisibilityState;
             SDL_ShowCursor(m_MouseCursorCapturedVisibilityState);
         }
+        else if (GpuVM::Bridge::instance().enabled()) {
+            // GpuVM: with the mouse held for games there is no cursor to show; this frees the mouse, like Ctrl+Alt+Shift+Z.
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                        "Show mouse combo frees the mouse held for games");
+            setCaptureActive(false);
+            raiseAllKeys();
+        }
         else {
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                         "Cursor can only be shown in remote desktop mouse mode");

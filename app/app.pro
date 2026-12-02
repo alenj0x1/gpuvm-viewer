@@ -170,6 +170,7 @@ SOURCES += \
     gpuvm/audiotrack.cpp \
     gpuvm/bridge.cpp \
     gpuvm/capture.cpp \
+    gpuvm/gpuclock.cpp \
     gpuvm/hoststore.cpp \
     gpuvm/mp4writer.cpp \
     gpuvm/recordfile.cpp \
@@ -221,6 +222,7 @@ HEADERS += \
     gpuvm/audiotrack.h \
     gpuvm/bridge.h \
     gpuvm/capture.h \
+    gpuvm/gpuclock.h \
     gpuvm/hoststore.h \
     gpuvm/mp4writer.h \
     gpuvm/recordfile.h \
