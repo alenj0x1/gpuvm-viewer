@@ -1,5 +1,6 @@
 #include "sessionhooks.h"
 #include "bridge.h"
+#include "gpuclock.h"
 
 #include "streaming/session.h"
 
@@ -57,6 +58,7 @@ void attachSession(Session* session)
     QObject::connect(session, &Session::connectionStarted, [] {
         // Sunshine keeps the cursor setting between sessions: one left hidden by an agent session comes back.
         setHostCursor(true);
+        keepGpuClocksUp(true);
         Bridge::instance().send("connected");
     });
     QObject::connect(session, &Session::displayLaunchError, [](QString text) {
@@ -344,6 +346,7 @@ void reportEnded(const char* reason)
     if (!Bridge::instance().enabled() || s_EndedSent.exchange(true)) {
         return;
     }
+    keepGpuClocksUp(false);
     QJsonObject f;
     f["reason"] = QString::fromUtf8(reason);
     Bridge::instance().send("ended", f);
