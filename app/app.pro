@@ -149,7 +149,7 @@ unix:if(!macx|disable-prebuilts) {
     }
 }
 win32 {
-    LIBS += -llibssl -llibcrypto -lSDL2 -lSDL2_ttf -lavcodec -lavutil -lswscale -lopus -ldxgi -ld3d11 -llibplacebo
+    LIBS += -llibssl -llibcrypto -lSDL2 -lSDL2_ttf -lavcodec -lavutil -lswscale -lopus -ldxgi -ld3d11 -llibplacebo -ldetours
     CONFIG += ffmpeg libplacebo
 }
 win32:!winrt {
@@ -172,6 +172,7 @@ SOURCES += \
     gpuvm/capture.cpp \
     gpuvm/gpuclock.cpp \
     gpuvm/hoststore.cpp \
+    gpuvm/keyboardhook.cpp \
     gpuvm/mp4writer.cpp \
     gpuvm/recordfile.cpp \
     gpuvm/sessionhooks.cpp \
@@ -224,6 +225,7 @@ HEADERS += \
     gpuvm/capture.h \
     gpuvm/gpuclock.h \
     gpuvm/hoststore.h \
+    gpuvm/keyboardhook.h \
     gpuvm/mp4writer.h \
     gpuvm/recordfile.h \
     gpuvm/sessionhooks.h \

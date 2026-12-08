@@ -56,6 +56,7 @@
 #include "gui/sdlgamepadkeynavigation.h"
 #include "gpuvm/bridge.h"
 #include "gpuvm/sessionhooks.h"
+#include "gpuvm/keyboardhook.h"
 #include <QJsonObject>
 #include <QSslSocket>
 #include <QTimer>
@@ -689,6 +690,8 @@ int main(int argc, char *argv[])
     // the user triggers a UAC prompt. This option controls the software/SDL renderer.
     // The DXVA2 renderer uses Direct3D 9Ex itself directly.
     SDL_SetHint(SDL_HINT_WINDOWS_USE_D3D9EX, "1");
+
+    GpuVM::guardKeyboardGrab();
 
     if (SDL_InitSubSystem(SDL_INIT_TIMER) != 0) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
