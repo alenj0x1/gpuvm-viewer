@@ -2531,7 +2531,9 @@ bool Session::handleGpuVMCommand(QJsonObject* command)
         m_InputHandler->setCaptureActive(on);
     }
     else if (type == "focus") {
-        SDL_RaiseWindow(m_Window);
+        if (command->value("activate").toBool(true)) {
+            SDL_RaiseWindow(m_Window);
+        }
     }
     else if (type == "fullscreen") {
         toggleFullscreen();
@@ -2588,8 +2590,7 @@ bool Session::handleGpuVMCommand(QJsonObject* command)
                         type.toUtf8().constData(), isFull ? 1 : 0, wr.left, wr.top, wr.right - wr.left, wr.bottom - wr.top);
         }
 #endif
-        SDL_ShowWindow(m_Window);
-        SDL_RaiseWindow(m_Window);
+        GpuVM::showWindow(m_Window, command->value("activate").toBool(true));
 #ifdef Q_OS_WIN32
         {
             RECT wr = {};
