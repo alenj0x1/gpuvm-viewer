@@ -178,6 +178,7 @@ void reportFirstFrame()
 // the new one lifts it (s_Cloaked).
 static std::atomic<quintptr> s_Hidden{0};
 static std::atomic<quintptr> s_Cloaked{0};
+static std::atomic<bool> s_Activate{true};
 
 void uncloakOnNextFrame()
 {
@@ -194,7 +195,7 @@ static void uncloak()
         DwmSetWindowAttribute((HWND)hwnd, DWMWA_CLOAK, &off, sizeof(off));
         // Raised while cloaked, the window handed the keyboard to its owner (the app): take it back, never from others.
         HWND fg = GetForegroundWindow();
-        if (fg == nullptr || fg == GetWindow((HWND)hwnd, GW_OWNER)) {
+        if (s_Activate && (fg == nullptr || fg == GetWindow((HWND)hwnd, GW_OWNER))) {
             SetForegroundWindow((HWND)hwnd);
         }
     }
@@ -219,6 +220,19 @@ void cloakUntilNextFrame(SDL_Window* window)
 #else
     Q_UNUSED(window);
 #endif
+}
+
+void showWindow(SDL_Window* window, bool activate)
+{
+    s_Activate = activate;
+    if (activate) {
+        SDL_ShowWindow(window);
+        SDL_RaiseWindow(window);
+        return;
+    }
+    SDL_SetHint(SDL_HINT_WINDOW_NO_ACTIVATION_WHEN_SHOWN, "1");
+    SDL_ShowWindow(window);
+    SDL_SetHint(SDL_HINT_WINDOW_NO_ACTIVATION_WHEN_SHOWN, "0");
 }
 
 void framePresented()

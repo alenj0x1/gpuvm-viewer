@@ -25,6 +25,11 @@ void cloakUntilNextFrame(SDL_Window* window);
 // Called once the old renderer is gone: from now on a presented frame lifts the cloak.
 void uncloakOnNextFrame();
 
+// The app's "show" and "reveal". With activate false ("activate": false, sent while the person types in another
+// program) the window is shown without taking the keyboard and without coming to the front by itself (the app places
+// it), and a pending cloak doesn't take the keyboard either when it lifts.
+void showWindow(SDL_Window* window, bool activate);
+
 // A frame was presented: reports the first one and lifts a pending cloak.
 void framePresented();
 
