@@ -25,6 +25,10 @@ struct AppGamepad {
 // False when anything is missing, of another type or out of range.
 bool parseGamepad(const QJsonObject& message, AppGamepad& pad);
 
+// Reader thread: the person left the picture ("away"), so what this gamepad did before and the session hasn't taken yet
+// is dropped. A stalled main thread (the decoder being rebuilt) would play it afterwards, with nobody looking.
+void dropQueuedGamepad(int slot);
+
 // Main thread, with SDL's joystick subsystem running.
 void applyGamepad(const AppGamepad& pad);
 void releaseGamepads();

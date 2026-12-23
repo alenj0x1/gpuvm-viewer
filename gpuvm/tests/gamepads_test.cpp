@@ -49,6 +49,15 @@ static void send(const char* json)
     }
 }
 
+static void queue(const char* json)
+{
+    SDL_Event event = {};
+    event.type = SDL_USEREVENT;
+    event.user.code = GpuVM::SDL_CODE_GPUVM_COMMAND;
+    event.user.data1 = new QJsonObject(QJsonDocument::fromJson(json).object());
+    SDL_PushEvent(&event);
+}
+
 static int count(Uint32 type)
 {
     SDL_Event event;
@@ -138,6 +147,17 @@ int main(int, char**)
     check(SDL_GameControllerGetButton(second, SDL_CONTROLLER_BUTTON_A) == 1, "the other one goes on working");
     send("{\"slot\":0,\"on\":true," REST);
     check(count(SDL_CONTROLLERDEVICEADDED) == 1 && SDL_NumJoysticks() == 2, "and it comes back");
+
+    count(SDL_USEREVENT);
+    queue("{\"type\":\"gamepad\",\"slot\":0,\"on\":true,\"buttons\":4096}");
+    queue("{\"type\":\"gamepad\",\"slot\":2,\"on\":true,\"buttons\":4096}");
+    queue("{\"type\":\"place\",\"w\":1,\"h\":1}");
+    queue("{\"type\":\"gamepad\",\"slot\":0,\"on\":true,\"buttons\":0}");
+    GpuVM::dropQueuedGamepad(0);
+    SDL_Event left[4];
+    int kept = SDL_PeepEvents(left, 4, SDL_GETEVENT, SDL_USEREVENT, SDL_USEREVENT);
+    check(kept == 2 && ((QJsonObject*)left[0].user.data1)->value("slot") == 2 &&
+          ((QJsonObject*)left[1].user.data1)->value("type") == "place", "leaving drops what that gamepad had waiting and nothing else");
 
     SDL_GameControllerClose(first);
     SDL_GameControllerClose(second);

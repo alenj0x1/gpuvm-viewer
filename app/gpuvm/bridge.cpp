@@ -1,4 +1,5 @@
 #include "bridge.h"
+#include "gamepads.h"
 #include "sessionhooks.h"
 
 #include "streaming/session.h"
@@ -721,6 +722,9 @@ void Bridge::dispatch(const QJsonObject& message)
         }
     }
     else if (m_Phase == Phase::Running) {
+        if (type == QLatin1String("gamepad") && message.value("away").toBool()) {
+            dropQueuedGamepad(message.value("slot").toInt(-1));
+        }
         pushCommand(message);
     }
     else if (m_Phase != Phase::Ended) {

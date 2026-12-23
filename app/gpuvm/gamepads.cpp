@@ -113,6 +113,19 @@ void detach(int slot)
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "GpuVM: gamepad %d gone from the app", slot);
 }
 
+int SDLCALL dropOfSlot(void* slot, SDL_Event* event)
+{
+    if (event->type != SDL_USEREVENT || event->user.code != SDL_CODE_GPUVM_COMMAND) {
+        return 1;
+    }
+    QJsonObject* command = (QJsonObject*)event->user.data1;
+    if (command->value("type") != QLatin1String("gamepad") || command->value("slot").toInt(-1) != *(const int*)slot) {
+        return 1;
+    }
+    delete command;
+    return 0;
+}
+
 Sint16 trigger(quint8 value)
 {
     return (Sint16)(value * 257 - 32768);
@@ -146,6 +159,11 @@ bool parseGamepad(const QJsonObject& message, AppGamepad& pad)
     pad.rx = (qint16)rx;
     pad.ry = (qint16)ry;
     return true;
+}
+
+void dropQueuedGamepad(int slot)
+{
+    SDL_FilterEvents(dropOfSlot, &slot);
 }
 
 void applyGamepad(const AppGamepad& pad)
