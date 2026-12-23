@@ -8,6 +8,7 @@
 #include "utils.h"
 #include "gpuvm/bridge.h"
 #include "gpuvm/capture.h"
+#include "gpuvm/gamepads.h"
 #include "gpuvm/sessionhooks.h"
 #include "gpuvm/viewport.h"
 #include <QJsonObject>
@@ -2632,6 +2633,12 @@ bool Session::handleGpuVMCommand(QJsonObject* command)
     // Take control from an agent: report the person's input over the picture while asked (gpuvm/sessionhooks.h).
     else if (type == "agent-mouse") {
         m_InputHandler->setAgentMouse(command->value("on").toBool());
+    }
+    else if (type == "gamepad") {
+        GpuVM::AppGamepad pad;
+        if (!GpuVM::Bridge::instance().secondScreen() && GpuVM::parseGamepad(*command, pad)) {
+            GpuVM::applyGamepad(pad);
+        }
     }
     else if (type == "agent-watch") {
         bool on = command->value("on").toBool();

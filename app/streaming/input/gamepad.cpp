@@ -1,5 +1,6 @@
 #include "streaming/session.h"
 #include "gpuvm/bridge.h"
+#include "gpuvm/gamepads.h"
 
 #include <Limelight.h>
 #include "SDL_compat.h"
@@ -712,6 +713,7 @@ void SdlInputHandler::handleControllerDeviceEvent(SDL_ControllerDeviceEvent* eve
         switch (SDL_GameControllerGetType(state->controller)) {
         case SDL_CONTROLLER_TYPE_XBOX360:
         case SDL_CONTROLLER_TYPE_XBOXONE:
+        case SDL_CONTROLLER_TYPE_VIRTUAL: // GpuVM: from the app (gpuvm/gamepads.h), read with XInput
             type = LI_CTYPE_XBOX;
             break;
         case SDL_CONTROLLER_TYPE_PS3:
@@ -857,7 +859,8 @@ void SdlInputHandler::rumble(unsigned short controllerNumber, unsigned short low
     }
 
 #if SDL_VERSION_ATLEAST(2, 0, 9)
-    if (m_GamepadState[controllerNumber].controller != nullptr) {
+    if (m_GamepadState[controllerNumber].controller != nullptr &&
+            !GpuVM::rumbleGamepad(m_GamepadState[controllerNumber].controller, lowFreqMotor, highFreqMotor)) {
         SDL_GameControllerRumble(m_GamepadState[controllerNumber].controller, lowFreqMotor, highFreqMotor, 30000);
     }
 #else

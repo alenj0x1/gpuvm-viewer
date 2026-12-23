@@ -452,7 +452,7 @@ int main(int argc, char *argv[])
             return 3;
         }
         GpuVM::Bridge::prepareStorage();
-        GpuVM::Bridge::chooseGamepadDriver();
+        GpuVM::Bridge::gamepadsFromApp();
     }
     else if (QFile(QDir::currentPath() + "/portable.dat").exists()) {
         QSettings::setDefaultFormat(QSettings::IniFormat);

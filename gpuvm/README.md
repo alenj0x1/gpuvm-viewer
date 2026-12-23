@@ -2,7 +2,7 @@
 
 GpuVM's viewer is a fork of [Moonlight PC](https://github.com/moonlight-stream/moonlight-qt) (GPL-3.0). It only
 streams: the GpuVM app starts it, shows the progress, errors and the side panel, and talks to it over a private pipe.
-Everything Moonlight does well (decoding, input, audio, gamepads) stays as upstream wrote it.
+Everything Moonlight does well (decoding, input, audio) stays as upstream wrote it.
 
 ## What changes from upstream
 
@@ -10,7 +10,8 @@ GpuVM's own code lives in `app/gpuvm/`; upstream files only call it, a few lines
 
 | File | Change |
 |---|---|
-| `app/gpuvm/bridge.*` | The private pipe to the GpuVM app (client side, token from the environment, fixed message list). In an AppContainer, gamepads through SDL's Windows.Gaming.Input driver, not XInput: there XInput hands the work to XInputUap, which stays loaded to the end and lets go of its gamepads after Windows.Gaming.Input has shut down, a crash on exit. |
+| `app/gpuvm/bridge.*` | The private pipe to the GpuVM app (client side, token from the environment, fixed message list). |
+| `app/gpuvm/gamepads.*` | Gamepads the GpuVM app reads and hands over (`gamepad`), each an SDL virtual gamepad here, so upstream's code handles it like any other; its rumble goes back (`rumble`). In an AppContainer none of SDL's drivers gets a gamepad from Windows, so there they stay off. |
 | `app/gpuvm/viewport.*` | The picture's area: the side panel takes the right part of the window and the picture slides aside. |
 | `app/gpuvm/sessionhooks.*` | Stages, errors, window, first picture and stats sent to the app. The app's `show` and `reveal` with `"activate": false` (sent while the person types in another program) show the window without taking the keyboard or coming to the front by itself (the app places it), and `focus` with it does nothing. |
 | `app/gpuvm/gpuclock.*` | While streaming, the PC's NVIDIA GPU stays at full clocks (the driver's low-latency boost on a small D3D11 device, `NvAPI_D3D_SetSleepMode`; nothing saved in the driver's settings): the driver doesn't count a machine's work in a GPU partition, so it dropped to ~210 MHz and the machine's capture fell to ~60 fps with half-drawn frames (GpuVM lab 089). |

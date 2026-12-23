@@ -170,6 +170,7 @@ SOURCES += \
     gpuvm/audiotrack.cpp \
     gpuvm/bridge.cpp \
     gpuvm/capture.cpp \
+    gpuvm/gamepads.cpp \
     gpuvm/gpuclock.cpp \
     gpuvm/hoststore.cpp \
     gpuvm/keyboardhook.cpp \
@@ -223,6 +224,7 @@ HEADERS += \
     gpuvm/audiotrack.h \
     gpuvm/bridge.h \
     gpuvm/capture.h \
+    gpuvm/gamepads.h \
     gpuvm/gpuclock.h \
     gpuvm/hoststore.h \
     gpuvm/keyboardhook.h \

@@ -51,7 +51,7 @@ bool isValidPipeName(const QString& name)
 bool isKnownCommand(const QString& type)
 {
     static const char* known[] = { "inset", "capture", "fullscreen", "stats", "quit", "focus", "place", "reveal", "show", "hide",
-                                   "screenshot", "record", "replay-save", "capture-setup", "agent-watch", "agent-mouse" };
+                                   "screenshot", "record", "replay-save", "capture-setup", "agent-watch", "agent-mouse", "gamepad" };
     for (const char* k : known) {
         if (type == QLatin1String(k)) {
             return true;
@@ -65,7 +65,13 @@ bool isStateCommand(const QString& type)
 {
     return type == QLatin1String("place") || type == QLatin1String("inset") || type == QLatin1String("capture") ||
            type == QLatin1String("stats") || type == QLatin1String("focus") || type == QLatin1String("capture-setup") ||
-           type == QLatin1String("agent-watch") || type == QLatin1String("agent-mouse");
+           type == QLatin1String("agent-watch") || type == QLatin1String("agent-mouse") || type == QLatin1String("gamepad");
+}
+
+// The same state: of the same gamepad, for a "gamepad".
+bool replaces(const QJsonObject& newer, const QJsonObject& older)
+{
+    return newer.value("type") == older.value("type") && newer.value("slot") == older.value("slot");
 }
 
 // Messages to the app that only report the latest state: dropped first when the app reads too slowly.
@@ -195,7 +201,7 @@ bool Bridge::lowerIntegrity()
 #endif
 }
 
-void Bridge::chooseGamepadDriver()
+void Bridge::gamepadsFromApp()
 {
 #ifdef Q_OS_WIN32
     HANDLE token = nullptr;
@@ -207,8 +213,10 @@ void Bridge::chooseGamepadDriver()
     BOOL read = GetTokenInformation(token, TokenIsAppContainer, &inContainer, sizeof(inContainer), &size);
     CloseHandle(token);
     if (read && inContainer) {
-        SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
-        SDL_SetHint(SDL_HINT_JOYSTICK_WGI, "1");
+        for (const char* driver : { "SDL_XINPUT_ENABLED", "SDL_JOYSTICK_WGI", "SDL_JOYSTICK_HIDAPI", "SDL_JOYSTICK_RAWINPUT",
+                                    "SDL_DIRECTINPUT_ENABLED", "SDL_JOYSTICK_DIRECTINPUT", "SDL_JOYSTICK_GAMEINPUT" }) {
+            SDL_SetHint(driver, "0");
+        }
     }
 #endif
 }
@@ -709,7 +717,7 @@ void Bridge::dispatch(const QJsonObject& message)
         bool replaced = false;
         if (isStateCommand(type)) {
             for (QJsonObject& pending : m_Pending) {
-                if (pending.value("type").toString() == type) {
+                if (replaces(message, pending)) {
                     pending = message;
                     replaced = true;
                     break;
