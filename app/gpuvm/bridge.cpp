@@ -201,6 +201,13 @@ bool Bridge::lowerIntegrity()
 #endif
 }
 
+static bool s_OnlyAppGamepads = false;
+
+bool Bridge::onlyAppGamepads()
+{
+    return s_OnlyAppGamepads;
+}
+
 void Bridge::gamepadsFromApp()
 {
 #ifdef Q_OS_WIN32
@@ -217,6 +224,10 @@ void Bridge::gamepadsFromApp()
                                     "SDL_DIRECTINPUT_ENABLED", "SDL_JOYSTICK_DIRECTINPUT", "SDL_JOYSTICK_GAMEINPUT" }) {
             SDL_SetHint(driver, "0");
         }
+        // applyGamepad updates them itself: SDL would wake every millisecond to look for changes, also in a machine
+        // behind other windows.
+        SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "0");
+        s_OnlyAppGamepads = true;
     }
 #endif
 }

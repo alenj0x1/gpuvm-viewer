@@ -45,6 +45,15 @@ bool readInt(const QJsonObject& message, const char* key, int min, int max, int&
     return true;
 }
 
+void sendRumble(int slot, quint16 low, quint16 high)
+{
+    QJsonObject fields;
+    fields["slot"] = slot;
+    fields["low"] = low;
+    fields["high"] = high;
+    Bridge::instance().send("rumble", fields);
+}
+
 // Only so SDL says the gamepad can rumble; see rumbleGamepad.
 int SDLCALL canRumble(void*, Uint16, Uint16)
 {
@@ -89,6 +98,9 @@ void detach(int slot)
         return;
     }
     s_Pads[slot] = nullptr;
+    // Its motors too: the end of a rumble that comes later finds no gamepad, and the app would go on with it when the
+    // gamepad comes back.
+    sendRumble(slot, 0, 0);
     SDL_JoystickID id = SDL_JoystickInstanceID(pad);
     SDL_JoystickClose(pad);
     // Device indexes move as gamepads come and go: found again by its id.
@@ -140,6 +152,7 @@ void applyGamepad(const AppGamepad& pad)
 {
     if (!pad.on) {
         detach(pad.slot);
+        SDL_JoystickUpdate();
         return;
     }
     SDL_Joystick*& joystick = s_Pads[pad.slot];
@@ -166,11 +179,7 @@ bool rumbleGamepad(SDL_GameController* controller, quint16 low, quint16 high)
     SDL_JoystickID id = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(controller));
     for (int slot = 0; slot < kMaxAppGamepads; slot++) {
         if (s_Pads[slot] != nullptr && SDL_JoystickInstanceID(s_Pads[slot]) == id) {
-            QJsonObject fields;
-            fields["slot"] = slot;
-            fields["low"] = low;
-            fields["high"] = high;
-            Bridge::instance().send("rumble", fields);
+            sendRumble(slot, low, high);
             return true;
         }
     }

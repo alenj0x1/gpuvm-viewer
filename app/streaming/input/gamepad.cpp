@@ -851,6 +851,17 @@ void SdlInputHandler::handleJoystickArrivalEvent(SDL_JoyDeviceEvent* event)
     }
 }
 
+void SdlInputHandler::restGamepadAxes()
+{
+    for (GamepadState& state : m_GamepadState) {
+        if (state.controller != nullptr) {
+            state.lsX = state.lsY = state.rsX = state.rsY = 0;
+            state.lt = state.rt = 0;
+            sendGamepadState(&state);
+        }
+    }
+}
+
 void SdlInputHandler::rumble(unsigned short controllerNumber, unsigned short lowFreqMotor, unsigned short highFreqMotor)
 {
     // Make sure the controller number is within our supported count

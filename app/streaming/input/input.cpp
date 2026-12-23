@@ -57,7 +57,7 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
 
     // Allow gamepad input when the app doesn't have focus if requested
     // GpuVM's app only hands over a gamepad's input while the machine's window is in front (gpuvm/gamepads.h).
-    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, prefs.backgroundGamepad || GpuVM::Bridge::instance().enabled() ? "1" : "0");
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, prefs.backgroundGamepad || GpuVM::Bridge::onlyAppGamepads() ? "1" : "0");
 
 #if !SDL_VERSION_ATLEAST(2, 0, 15)
     // For older versions of SDL (2.0.14 and earlier), use SDL_HINT_GRAB_KEYBOARD

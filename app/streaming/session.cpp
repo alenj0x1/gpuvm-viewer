@@ -2392,7 +2392,8 @@ void Session::exec()
         case SDL_CONTROLLERBUTTONUP:
             presence.runCallbacks();
             if (event.type == SDL_CONTROLLERBUTTONDOWN && GpuVM::watchingInput()) {
-                if (SDL_GetKeyboardFocus() == m_Window) GpuVM::reportInput();
+                // The app's gamepads only press while the machine is in front, on either of its screens.
+                if (SDL_GetKeyboardFocus() == m_Window || GpuVM::Bridge::onlyAppGamepads()) GpuVM::reportInput();
                 break;
             }
             m_InputHandler->handleControllerButtonEvent(&event.cbutton);
@@ -2642,6 +2643,9 @@ bool Session::handleGpuVMCommand(QJsonObject* command)
     }
     else if (type == "agent-watch") {
         bool on = command->value("on").toBool();
+        if (on) {
+            m_InputHandler->restGamepadAxes();
+        }
         GpuVM::setInputWatch(on);
         GpuVM::setHostCursor(!on);
     }

@@ -75,6 +75,8 @@ public:
     // (gpuvm/gamepads.h). Off, they also never load Windows.Gaming.Input, whose teardown crashed the exit. Call before
     // SDL is initialized.
     static void gamepadsFromApp();
+    // Whether they are off.
+    static bool onlyAppGamepads();
 
     // The machine's pairing identity GpuVM handed over (--gpuvm-identity-in <inherited pipe handle>), read once at
     // start; it lives in memory only. False when none was given.

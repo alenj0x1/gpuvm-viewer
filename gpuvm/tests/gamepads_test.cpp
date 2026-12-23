@@ -79,6 +79,7 @@ int main(int, char**)
                                 "SDL_DIRECTINPUT_ENABLED", "SDL_JOYSTICK_DIRECTINPUT", "SDL_JOYSTICK_GAMEINPUT" }) {
         SDL_SetHint(driver, "0");
     }
+    SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "0");
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     check(SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0, "SDL starts");
     check(SDL_NumJoysticks() == 0, "none of SDL's drivers gives a gamepad");
@@ -132,6 +133,7 @@ int main(int, char**)
 
     send("{\"slot\":0,\"on\":false}");
     check(count(SDL_CONTROLLERDEVICEREMOVED) == 1 && SDL_NumJoysticks() == 1, "one gamepad goes");
+    check(s_Sent.size() == 3 && s_Sent[2]["slot"] == 0 && s_Sent[2]["low"] == 0 && s_Sent[2]["high"] == 0, "with its motors off");
     send("{\"slot\":2,\"on\":true,\"buttons\":4096,\"lt\":0,\"rt\":0,\"lx\":0,\"ly\":0,\"rx\":0,\"ry\":0}");
     check(SDL_GameControllerGetButton(second, SDL_CONTROLLER_BUTTON_A) == 1, "the other one goes on working");
     send("{\"slot\":0,\"on\":true," REST);

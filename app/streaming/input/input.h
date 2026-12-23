@@ -120,6 +120,9 @@ public:
 
     void rumble(uint16_t controllerNumber, uint16_t lowFreqMotor, uint16_t highFreqMotor);
 
+    // GpuVM: lets go of every stick and trigger, before their movements stop being passed on.
+    void restGamepadAxes();
+
     void rumbleTriggers(uint16_t controllerNumber, uint16_t leftTrigger, uint16_t rightTrigger);
 
     void setMotionEventState(uint16_t controllerNumber, uint8_t motionType, uint16_t reportRateHz);
